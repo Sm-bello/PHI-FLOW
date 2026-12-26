@@ -1,0 +1,153 @@
+{
+  "frame": {
+    "name": "abuja_cbd_enu",
+    "frame_type": "ENU",
+    "length_unit": "m",
+    "time_unit": "s",
+    "origin_lat_deg": 9.055,
+    "origin_lon_deg": 7.49,
+    "origin_alt_m": 476.0,
+    "altitude_datum": "AGL",
+    "t0_iso": "2026-01-01T00:00:00+00:00"
+  },
+  "n_buildings_exported": 7,
+  "buildings": [
+    {
+      "osm_id": "299304524",
+      "name": "bldg_299304524",
+      "building_type": "yes",
+      "area_m2": 997.32,
+      "n_vertices": 10,
+      "x_min": 25.43,
+      "x_max": 70.02,
+      "y_min": -105.08,
+      "y_max": -63.55,
+      "extends_outside_440m_patch": false,
+      "height_m": 10.5,
+      "height_source": "imputed_default"
+    },
+    {
+      "osm_id": "302294835",
+      "name": "Ceddi Plaza",
+      "building_type": "yes",
+      "area_m2": 4554.75,
+      "n_vertices": 4,
+      "x_min": -69.55,
+      "x_max": 21.66,
+      "y_min": -27.51,
+      "y_max": 70.62,
+      "extends_outside_440m_patch": false,
+      "height_m": 10.5,
+      "height_source": "imputed_default"
+    },
+    {
+      "osm_id": "607655632",
+      "name": "bldg_607655632",
+      "building_type": "construction",
+      "area_m2": 23614.65,
+      "n_vertices": 6,
+      "x_min": 142.12,
+      "x_max": 343.29,
+      "y_min": 11.47,
+      "y_max": 255.68,
+      "extends_outside_440m_patch": true,
+      "height_m": 10.5,
+      "height_source": "imputed_default"
+    },
+    {
+      "osm_id": "779744262",
+      "name": "bldg_779744262",
+      "building_type": "yes",
+      "area_m2": 131.84,
+      "n_vertices": 4,
+      "x_min": 119.04,
+      "x_max": 135.01,
+      "y_min": -225.89,
+      "y_max": -206.28,
+      "extends_outside_440m_patch": true,
+      "height_m": 10.5,
+      "height_source": "imputed_default"
+    },
+    {
+      "osm_id": "779744263",
+      "name": "bldg_779744263",
+      "building_type": "yes",
+      "area_m2": 80.63,
+      "n_vertices": 4,
+      "x_min": 103.46,
+      "x_max": 116.01,
+      "y_min": -162.18,
+      "y_max": -149.87,
+      "extends_outside_440m_patch": false,
+      "height_m": 10.5,
+      "height_source": "imputed_default"
+    },
+    {
+      "osm_id": "779744264",
+      "name": "bldg_779744264",
+      "building_type": "yes",
+      "area_m2": 46.57,
+      "n_vertices": 4,
+      "x_min": 77.36,
+      "x_max": 86.77,
+      "y_min": -176.84,
+      "y_max": -167.52,
+      "extends_outside_440m_patch": false,
+      "height_m": 10.5,
+      "height_source": "imputed_default"
+    },
+    {
+      "osm_id": "779744908",
+      "name": "Bashorun M.K. Abiola House",
+      "building_type": "yes",
+      "area_m2": 424.02,
+      "n_vertices": 10,
+      "x_min": 60.89,
+      "x_max": 90.72,
+      "y_min": -211.59,
+      "y_max": -183.57,
+      "extends_outside_440m_patch": false,
+      "height_m": 10.5,
+      "height_source": "imputed_default"
+    }
+  ],
+  "overpass_completeness": {
+    "status": "ok",
+    "n_ways": 7,
+    "n_relations_multipolygon": 2,
+    "n_with_height_or_levels_tag": 0,
+    "relations": [
+      {
+        "id": 10811249,
+        "tags": {
+          "building": "house",
+          "name": "ZENITH Bank Abuja",
+          "roof:shape": "flat",
+          "type": "multipolygon"
+        }
+      },
+      {
+        "id": 10813577,
+        "tags": {
+          "building": "yes",
+          "roof:shape": "gabled",
+          "type": "multipolygon"
+        }
+      }
+    ]
+  },
+  "surfaceCheck_summary": {
+    "triangles": 140,
+    "vertices": 84,
+    "bounding_box_m": "(-69.554, -225.888, 0) to (343.294, 255.676, 10.5)",
+    "illegal_triangles": 0,
+    "nearby_duplicate_points": 0,
+    "closed_manifold": true,
+    "unconnected_parts": 7,
+    "min_triangle_quality": 0.00759,
+    "max_triangle_quality": 0.77456,
+    "min_edge_m": 1.8757,
+    "max_edge_m": 202.803,
+    "warning": "More than one normal orientation reported across the 7 disconnected parts; NE building extends beyond nominal +220 m boundary to x=343.3 m."
+  }
+}
