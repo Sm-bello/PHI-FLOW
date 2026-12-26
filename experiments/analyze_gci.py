@@ -75,31 +75,48 @@ def main() -> None:
     rms_cm = float(np.sqrt(np.mean((u_c - u_m) ** 2)))
     rms_mf = float(np.sqrt(np.mean((u_m - u_f) ** 2)))
 
-    # Roache GCI estimate on wake length if all 3 finite
+    # Exact Celik et al. (2008) JFE 130(7):078001 fixed-point GCI (NO assumed p=2!)
     L1 = data["gci_fine"]["wake_length_m"]
     L2 = data["gci_medium"]["wake_length_m"]
     L3 = data["gci_coarse"]["wake_length_m"]
     N1, N2, N3 = data["gci_fine"]["cells"], data["gci_medium"]["cells"], data["gci_coarse"]["cells"]
     gci_info = {}
     if all(v is not None and v > 0 for v in (L1, L2, L3)) and min(N1, N2, N3) > 0:
+        import math
         r21 = (N1 / N2) ** (1.0 / 3.0)
         r32 = (N2 / N3) ** (1.0 / 3.0)
+        eps21 = L2 - L1
+        eps32 = L3 - L2
+        s = 1.0 if (eps32 / eps21) > 0 else -1.0
+        ratio = abs(eps32 / eps21)
+        p_obs = 1.0
+        for _ in range(200):
+            if (r21**p_obs - s) > 0 and (r32**p_obs - s) > 0:
+                q = math.log((r21**p_obs - s) / (r32**p_obs - s))
+            else:
+                q = 0.0
+            rhs = abs(math.log(ratio) + q) / math.log(r21)
+            p_new = 0.5 * p_obs + 0.5 * max(0.05, min(rhs, 10.0))
+            if abs(p_new - p_obs) < 1e-7:
+                p_obs = p_new
+                break
+            p_obs = p_new
         e21 = abs((L1 - L2) / L1)
         e32 = abs((L2 - L3) / L2)
-        p_obs = 1.0  # fallback conservative order
-        if e32 > 1e-9 and e21 > 1e-9 and abs(np.log(e32 / e21)) > 1e-6:
-            p_est = abs(np.log(e32 / e21)) / np.log(max(r21, 1.05))
-            p_obs = float(np.clip(p_est, 0.5, 2.0))
-        gci_fine_pct = 100.0 * 1.25 * e21 / max(r21**p_obs - 1.0, 0.05)
-        gci_med_pct = 100.0 * 1.25 * e32 / max(r32**p_obs - 1.0, 0.05)
+        gci_fine_pct = 100.0 * 1.25 * e21 / max(r21**p_obs - 1.0, 1e-9)
+        gci_med_pct = 100.0 * 1.25 * e32 / max(r32**p_obs - 1.0, 1e-9)
+        asymp = (r21**p_obs) * (gci_fine_pct / max(gci_med_pct, 1e-12))
         gci_info = {
-            "r21": round(float(r21), 3),
-            "r32": round(float(r32), 3),
-            "e21_rel_pct": round(float(100 * e21), 2),
-            "e32_rel_pct": round(float(100 * e32), 2),
-            "p_used": round(p_obs, 3),
-            "gci_medium_pct": round(float(gci_med_pct), 2),
-            "gci_fine_pct": round(float(gci_fine_pct), 2),
+            "r21": round(float(r21), 4),
+            "r32": round(float(r32), 4),
+            "e21_rel_pct": round(float(100 * e21), 3),
+            "e32_rel_pct": round(float(100 * e32), 3),
+            "convergence_type": "monotonic" if s > 0 else "oscillatory",
+            "p_observed_celik": round(float(p_obs), 4),
+            "gci_medium_pct": round(float(gci_med_pct), 3),
+            "gci_fine_pct": round(float(gci_fine_pct), 3),
+            "asymptotic_range_ratio": round(float(asymp), 4),
+            "note": "Exact Celik et al. (2008) fixed-point equation; grid independence NOT claimed.",
         }
 
     summary = {

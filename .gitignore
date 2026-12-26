@@ -29,6 +29,9 @@ runs/
 *.foam
 *.case
 
+# Excluded AI-written draft proposal (must not be reused in applications)
+docs/polimi-phd-research-proposal.md
+
 # Local configuration
 .DS_Store
 Thumbs.db

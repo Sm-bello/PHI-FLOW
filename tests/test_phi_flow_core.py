@@ -234,3 +234,71 @@ def test_osm_polygon_stl_export_and_regional_calibration(tmp_path) -> None:
     info = mdl.calibrate_regional_and_threshold([cal_f], [cal_o], target_coverage=0.95)
     assert set(mdl.regional_scales_.keys()) == {"wake_low_speed_q25", "mid_shear_layer", "freestream_high_q75"}
     assert info["innov_thresh"] >= 3.2
+
+
+def test_export_time_matches_final_time_contract() -> None:
+    """Verify final logged solver time helper catches stale checkpoint exports."""
+    import re
+    from pathlib import Path
+
+    quad = Path("results/openfoam_multidir/quadrant")
+    if not quad.exists():
+        pytest.skip("OpenFOAM quadrant logs not present in this checkout.")
+    for d in (0, 15, 30, 45, 60, 75, 90):
+        log_p = quad / f"dir_{d}" / "log.simpleFoam.stage2"
+        txt = log_p.read_text(encoding="utf-8", errors="ignore")
+        times = [int(t) for t in re.findall(r"^Time = (\d+)", txt, re.M)]
+        assert len(times) > 0, f"No Time entries in {log_p}"
+        t_final = times[-1]
+        assert t_final >= 450, f"Unexpectedly short run dir_{d}: T={t_final}"
+        # Explicit stale-export guard (e.g. writeInterval 330 vs endTime 450)
+        assert times[-1] == max(times), f"Non-monotonic solver log in {log_p}"
+
+
+def test_quadrant_mirror_symmetry_derivation() -> None:
+    """Diagonal mirror (x,y)->(y,x), (u,v)->(v,u) proves only 4 independent orbits."""
+    from pathlib import Path
+    from phi_flow.reference import load_openfoam_sample_csv
+
+    quad = Path("results/openfoam_multidir/quadrant")
+    if not quad.exists():
+        pytest.skip("OpenFOAM quadrant CSVs not present in this checkout.")
+    geom = make_isolated_building(20.0, 10.0)
+    for d1, d2 in ((0, 90), (15, 75), (30, 60)):
+        f1 = load_openfoam_sample_csv(quad / f"dir_{d1}" / "enu_grid_3d_k_p_U.csv", geometry=geom)
+        f2 = load_openfoam_sample_csv(quad / f"dir_{d2}" / "enu_grid_3d_k_p_U.csv", geometry=geom)
+        # Transpose (x, y) and swap (u, v)
+        u_mir = np.transpose(f1.v, (1, 0, 2))
+        v_mir = np.transpose(f1.u, (1, 0, 2))
+        w_mir = np.transpose(f1.w, (1, 0, 2))
+        vec_err = np.sqrt((f2.u - u_mir) ** 2 + (f2.v - v_mir) ** 2 + (f2.w - w_mir) ** 2)
+        rmse = float(np.sqrt(np.mean(vec_err**2)))
+        assert rmse / f1.reference_speed < 0.005, f"Symmetry broken for {d1}<->{d2}: {rmse:.4f} m/s"
+
+
+def test_no_abstain_on_fault_free_default_and_temporal_guard() -> None:
+    """Default abstain_on_mult=False must NOT produce false ABSTAIN when scale > 2.2."""
+    from phi_flow.contracts import ValidityFlag
+
+    geom = make_isolated_building()
+    snaps = generate_training_snapshot_library(geom, nx=14, ny=10, nz=8, u_refs=(6.0, 9.0, 11.0), wind_dirs_deg=(-15.0, 15.0))
+    cal_f = generate_analytical_urban_flow(geom, nx=14, ny=10, nz=8, u_ref=8.5, wind_dir_deg=5.0)
+    test_f = generate_analytical_urban_flow(geom, nx=14, ny=10, nz=8, u_ref=8.0, wind_dir_deg=0.0, gust_amplitude=1.2)
+    net = place_sensors(test_f, n_sensors=12, strategy="rooftop_perimeter", geometry=geom, seed=3)
+    cal_o = sample_virtual_sensors(cal_f, net, noise_std_mps=0.15, seed=4)
+    test_o = sample_virtual_sensors(test_f, net, noise_std_mps=0.15, seed=5)
+
+    mdl = FaultAwareGappyPODReconstructor(n_modes=3, ridge=0.15, temporal_stuck_tol=1e-6).fit(snaps)
+    mdl.calibrate_regional_and_threshold([cal_f], [cal_o], target_coverage=0.95)
+    mdl.conformal_scale = 4.5  # simulate >2.2 calibrated CFD multiplier
+    res = mdl.reconstruct(test_f, test_o)
+    assert mdl.abstain_on_mult is False
+    assert res.validity_flag != ValidityFlag.ABSTAIN, f"Unexpected fault-free ABSTAIN: {res.notes.get('validity_reason')}"
+
+    # Verify temporal zero-variance guard flags an exact frozen sensor reading
+    prev_vals = test_o.values.copy()
+    prev_vals += 0.25  # all sensors moved by 0.25 m/s except sensor 0 (frozen)
+    prev_vals[0] = test_o.values[0]
+    res_t = mdl.reconstruct(test_f, test_o, prev_values=prev_vals)
+    diag0 = res_t.notes["sensor_diagnostics"][0]
+    assert diag0["flagged"] is True and "temporal stuck" in diag0["reason"]

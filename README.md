@@ -1,354 +1,115 @@
 # PHI-FLOW
-### Physics-Informed Urban Flow Reconstruction and Virtual Sensing for Safe Urban Air Mobility
+### Fault-Aware Sparse Reconstruction of Urban Wind Fields with Regional Uncertainty Calibration
 
 <p align="left">
-  <img src="https://img.shields.io/badge/Research-Active%20Development-blue" alt="Research status">
-  <img src="https://img.shields.io/badge/Approach-Physics--First-orange" alt="Physics first">
-  <img src="https://img.shields.io/badge/Validation-Simulation--First-lightgrey" alt="Simulation first">
+  <img src="https://img.shields.io/badge/Version-v0.5.0--prep-blue" alt="Version">
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
+  <img src="https://img.shields.io/badge/CFD-Verified%20Solver%20Behaviour%20(Not%20Validated)-orange" alt="CFD status">
   <img src="https://img.shields.io/badge/Organization-PHI%20Lab-111111" alt="PHI Lab">
 </p>
 
-<img width="812" height="628" alt="Screenshot 2026-12-26 105229" src="https://github.com/user-attachments/assets/e96a4101-a160-4745-8731-d1a02ff9c476" />
+**PHI-FLOW** (`v0.5.0-prep`, MIT License) is a simulation-first research framework developed at the **Physics Hybrid Integrity Lab (PHI Lab)**, Nigeria, investigating reliable three-dimensional reconstruction of urban airflow from sparse, noisy, and potentially faulty measurements.
 
-
-**PHI-FLOW** is a research framework for reconstructing three-dimensional urban airflow fields from sparse measurements and physics-based simulations, with a long-term application to safe **Urban Air Mobility (UAM)** and electric vertical take-off and landing (**eVTOL**) operations.
-
-The project investigates how computational fluid dynamics (CFD), virtual sensing, reduced-order modelling, data assimilation, and physics-informed machine learning can be combined to estimate flow conditions in complex urban environments.
-
-The central research challenge is to infer a spatially and temporally varying flow field from limited observations while preserving physical consistency and communicating uncertainty.
-
-> **Research status (`v0.3.0`):** Simulation-first research framework under active development. See [`docs/preliminary-results-facts.md`](docs/preliminary-results-facts.md) for verified numbers, setups, and explicit limits.
->
-> - **Verified:** `10/10 pytest` unit/contract/leakage tests; OpenFOAM v2406 `realizableKE` solver behaviour across 7 wind directions (`0°–90°`, `52,744` cells, `0` trailing `bounding` messages); 3-mesh GCI wake-length convergence (`GCI_fine = 0.72%`, medium→fine RMS `0.073 m/s`); CFD-only LODO + 200-seed Monte Carlo + 7-fault curves (`results/cfd_lodo_v03/report.md`); interactive `BENCHMARK` / `DEPLOYMENT-LIKE` dashboard.
-> - **NOT yet validated:** Raw wind-tunnel station CSVs (AIJ Case A / Meng & Hibi 1998, CEDVAL) have not yet been ingested (FAC2 / hit-rate pending). Oblique CFD residuals (`15°–75°`) stopped at `endTime=450` above `1e-4` on `p`. Cross-geometry generalization, IDDES/LES, and eVTOL rotor wakes are not yet executed.
-> - **NOT claimed:** Certified flight-safety software, guaranteed uncertainty under distribution shift (split-conformal coverage is **marginal** and **calibrated**, never **certified**), live CFD in the dashboard (dashboard banner states: *"Precomputed reference + live sparse reconstruction, NOT live CFD"*), or operational wind warnings.
->
-> ### Reproducing `v0.3.0` from a clean checkout
-> ```bash
-> # 1. Unit, contract, leakage-guard, and fault-injector tests
-> PYTHONPATH=src python -m pytest -v
-> # 2. Multi-direction OpenFOAM v2406 CFD (WSL2/Linux, serial, nice -n 19)
-> bash cfd/cases/aij_multidir/run_quadrant.sh
-> bash cfd/cases/aij_multidir/run_gci.sh
-> # 3. Analyze GCI + run CFD-only LODO, 200-seed MC, faults & reliability diagram
-> PYTHONPATH=src python experiments/analyze_gci.py
-> PYTHONPATH=src python experiments/run_phase1_phase2_phase3.py
-> # 4. Launch interactive dashboard (BENCHMARK / DEPLOYMENT-LIKE)
-> PYTHONPATH=src python -m phi_flow.api --port 8088
-> ```
+> **Research status (`v0.5.0-prep` — branch `cleanup/v0.5-prep`, not yet tagged/released):**
+> - **CFD status:** **Verified solver behaviour — NOT experimentally validated.** Raw wind-tunnel station CSVs (AIJ Case A / Meng & Hibi 1998, CEDVAL) have not yet been ingested; FAC2 / hit-rate metrics are pending.
+> - **Convergence status:** Under the strict criterion (`max initial residual ≤ 1e-4` **and** monitored probe-drift check **and** `0` trailing bounding messages), **none** of the saved quadrant/GCI runs have probe-drift histories, and all 7 quadrant directions + `gci_medium` + `gci_fine` + `gci_coarse_wl1` remain above `1e-4` on `p` (`CFD_RANS_UNCONVERGED`). See Table 1 below.
+> - **Grid sensitivity status:** **Grid independence is NOT claimed.** Under uniform `wake_level=1` Celik et al. (2008) GCI, wake length `L_w` converges **oscillatorily** (`asymptotic ratio = 0.269`), and peak reverse velocity `min U_x` has **`GCI_fine = 33.79%`** (`e_a21 = 9.12%`).
+> - **Uncertainty status:** Conformal-style scales reported here are **calibrated** and **marginal / region-stratified** — **NOT guaranteed under distribution shift** (exchangeability is violated across correlated voxels and repeated calibration draws) and **NOT certified** for aviation safety or operational UAM control.
+> - **Scope note:** Real-city **Abuja CBD** experiments live on a separate experimental branch (`exp/abuja-cbd-v0.5`) and are **excluded** from `main` and the canonical JWEIA manuscript.
 
 ---
 
-## 1. Research motivation
+## 1. Headline Benchmark: 4-Orbit Symmetry-Aware Hold-Out (`CFD_RANS_UNCONVERGED`)
 
-Urban environments create complex atmospheric flow patterns. Buildings, street canyons, roof geometry, terrain, and atmospheric conditions can produce local accelerations, recirculation regions, turbulence, and rapidly changing wind conditions.
+Because the isolated `1:1:2` prism (`10 × 10 × 20 m`) sits in a symmetric square domain `[-100, 100]² × [0, 100] m`, diagonal mirror reflection (`(x,y) → (y,x), (u,v) → (v,u)`) maps `θ ↔ 90° − θ`:
 
-These effects are relevant to low-altitude aviation, including UAM and eVTOL concepts. Yet a practical sensing network cannot measure the complete flow field at every location and instant.
+- `0° ↔ 90°`: vector RMSE = `0.0150 m/s` (`0.164%` of `U_ref`)
+- `15° ↔ 75°`: vector RMSE = `0.0265 m/s` (`0.288%` of `U_ref`)
+- `30° ↔ 60°`: vector RMSE = `0.0130 m/s` (`0.141%` of `U_ref`)
 
-This motivates a virtual-sensing problem: use a limited set of observations, together with a physics-based representation of the environment, to estimate flow conditions at uninstrumented locations.
+Thus only **4 independent flow orbits** exist: `{0°, 90°}`, `{15°, 75°}`, `{30°, 60°}`, `{45°}`. Holding out an entire orbit prevents mirror-twin leakage into `fit` or `cal` (leaving `2` orbits in `fit`, `1` in `cal`, `1` in `test`; `n_modes = 2`). See [`results/cfd_orbit_holdout/report.md`](results/cfd_orbit_holdout/report.md).
 
-A useful research system must address more than prediction accuracy. It must also examine:
+| Method | RMSE (m/s) `[min, max orbit]` | Wake RMSE | PICP@95 | Wake q25 Cov | Shear Cov | Free Cov | MPIW@95 | NLL | ABSTAIN |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `idw` | 2.028 `[1.863, 2.244]` | 2.916 | 0.865 | 0.715 | 0.924 | 0.898 | 3.102 | 1.780 | 0/7 |
+| `rbf` | 3.243 `[2.092, 3.989]` | 3.886 | 0.668 | 0.570 | 0.688 | 0.724 | 2.259 | 3.514 | 0/7 |
+| `gp` | 2.061 `[1.911, 2.252]` | 3.075 | 0.973 | 0.905 | 0.994 | 0.999 | 5.030 | 1.275 | 0/7 |
+| `gappy_pod` | 2.430 `[1.310, 3.459]` | 2.689 | 0.255 | 0.260 | 0.258 | 0.244 | 0.173 | 694.158 | 0/7 |
+| `fa_pod_scalar_fix32` | 2.311 `[1.250, 3.459]` | 2.968 | 0.959 | 0.908 | 0.979 | 0.971 | 7.240 | 1.591 | 6/7 |
+| `fa_pod_reg_fix32` | 2.311 `[1.250, 3.459]` | 2.968 | 0.959 | **0.925** | 0.967 | 0.975 | 6.107 | 1.477 | 6/7 |
+| `fa_pod_reg_cal` | 2.307 `[1.262, 3.402]` | 2.895 | 0.962 | **0.933** | 0.970 | 0.974 | **5.646** | 1.518 | 2/7 |
 
-- Physical consistency with conservation laws and boundary conditions.
-- Sparse sensor placement and measurement quality.
-- Urban geometry and atmospheric boundary conditions.
-- Temporal variation and transient flow behaviour.
-- Uncertainty in reconstructed flow fields.
-- Generalisation to geometries and conditions not used for model fitting.
-- Computational cost and the feasibility of timely updates.
+With only 2 independent training orbits, POD has **higher RMSE than IDW and GP** (`2.31` vs `2.03–2.06 m/s`), while regional scaling lifts wake coverage (`0.908 → 0.925 → 0.933`) and narrows intervals (`7.24 → 6.11 → 5.65 m/s`).
 
-## 2. Primary research question
-
-**Can sparse urban wind measurements, combined with physics-based flow models, support reliable three-dimensional reconstruction of local airflow in built environments, and how should reconstruction uncertainty be represented for UAM research applications?**
-
-The project will first establish CFD and interpolation baselines. Machine-learning methods will be introduced only after the data, governing physics, and baseline limitations are understood.
-
-## 3. Objectives
-
-1. Build parameterised representations of selected urban geometries.
-2. Define atmospheric inflow, surface, and boundary conditions for controlled CFD cases.
-3. Generate and verify baseline urban flow simulations.
-4. Create virtual sensor locations and sample simulated flow fields at those locations.
-5. Reconstruct the flow field from sparse observations using transparent baseline methods.
-6. Compare reduced-order, data-assimilation, and physics-informed approaches.
-7. Quantify uncertainty and identify conditions where reconstruction is unreliable.
-8. Evaluate computational cost and the potential for future real-time deployment.
-9. Define a validation pathway using independent CFD cases, wind-tunnel data, or field measurements where available.
-
-## 4. Scope and safety boundaries
-
-### Included
-
-- Idealised and documented urban geometries.
-- Atmospheric boundary-layer modelling.
-- CFD-based flow-field generation.
-- Sparse virtual sensor sampling.
-- Interpolation and reduced-order reconstruction baselines.
-- Data assimilation and physics-informed learning research.
-- Uncertainty quantification.
-- Offline evaluation of reconstruction performance.
-- Research-oriented visualisation and digital-twin architecture.
-
-### Not claimed
-
-- Certified UAM route planning or flight guidance.
-- Operational collision avoidance or aircraft control.
-- Guaranteed detection of hazardous gusts or turbulence.
-- Validated performance in every city or weather condition.
-- Real-time safety assurance based only on simulation.
-- Replacement of onboard aircraft sensors, approved procedures, or air traffic services.
-
-Any future safety-related use would require independent validation, hazard analysis, regulatory engagement, and appropriately qualified engineering.
-
-## 5. System architecture
-
-```text
-Urban geometry and terrain
-             |
-             v
- Atmospheric boundary conditions
-             |
-             v
-       Baseline urban CFD
-             |
-             v
-   Reference 3D flow-field data
-             |
-             +----------------------+
-             |                      |
-             v                      v
-   Virtual sensor sampling    Reference evaluation
-             |
-             v
-     Sparse observations
-             |
-             v
- Baseline reconstruction methods
-             |
-             v
- Reduced-order / data assimilation
-             |
-             v
- Physics-informed ML (optional)
-             |
-             v
- Uncertainty and error assessment
-             |
-             v
- Visualisation and research digital twin
-```
-
-The reference flow field is used for controlled evaluation in simulation. It must not be confused with independent real-world ground truth.
-
-## 6. Proposed research modules
-
-| Module | Purpose | Initial output |
-|---|---|---|
-| `geometry` | Generate or import urban configurations | Versioned geometry cases |
-| `atmosphere` | Define inflow and atmospheric boundary conditions | Boundary-condition configurations |
-| `cfd` | Run baseline urban flow simulations | Reference flow fields |
-| `sensors` | Sample flow at sparse virtual sensor locations | Synthetic sensor observations |
-| `reconstruction` | Estimate unsensed flow using baseline methods | Reconstructed velocity fields |
-| `reduced_order` | Explore POD/DMD and other reduced representations | Reduced-order models |
-| `assimilation` | Combine observations and model state | Updated flow estimates |
-| `physics_ml` | Evaluate physics-informed learning methods | Benchmarkable learned models |
-| `uncertainty` | Quantify reconstruction uncertainty | Error and uncertainty fields |
-| `visualisation` | Inspect flow fields and sensor coverage | Reproducible visual outputs |
-
-These are planned module boundaries, not claims that all modules are implemented.
-
-## 7. Computational approach
-
-The project follows a physics-first sequence:
-
-1. Define geometry, domain, flow regime, and boundary conditions.
-2. Establish a CFD baseline with documented numerical settings.
-3. Verify mesh and numerical sensitivity for selected cases.
-4. Sample the reference solution at controlled virtual sensor locations.
-5. Implement simple reconstruction baselines.
-6. Evaluate reconstruction error across sensor densities and layouts.
-7. Add reduced-order modelling or data assimilation where justified.
-8. Introduce physics-informed machine learning only when it offers a measurable advantage.
-9. Assess uncertainty, generalisation, and computational cost.
-
-### Candidate tools
-
-- **OpenFOAM:** open-source CFD for selected incompressible or appropriate flow cases.
-- **SU2:** alternative CFD capability where suitable.
-- **Python:** orchestration, data processing, analysis, and experiment management.
-- **NumPy / SciPy:** numerical methods and interpolation.
-- **PyTorch:** optional learned reconstruction and physics-informed models.
-- **POD / DMD:** reduced-order flow representations.
-- **ParaView / PyVista:** flow-field inspection and visualisation.
-- **FreeCAD / Blender:** geometry preparation where appropriate.
-- **HDF5 / XDMF / VTK / Parquet:** simulation and observation data exchange.
-
-Tool selection must be based on the governing equations, flow regime, mesh requirements, and validation plan.
-
-## 8. Initial experiments
-
-| ID | Experiment | Main question |
-|---|---|---|
-| FLOW-EXP-001 | Idealised urban geometry | Can the geometry and domain be reproduced reliably? |
-| FLOW-EXP-002 | Atmospheric inflow baseline | Are boundary conditions defined and documented consistently? |
-| FLOW-EXP-003 | Baseline urban CFD | What reference flow structures appear in the selected case? |
-| FLOW-EXP-004 | Virtual sensor sampling | How does sensor count and placement affect observability? |
-| FLOW-EXP-005 | Interpolation baseline | How well do simple methods reconstruct unsensed locations? |
-| FLOW-EXP-006 | Reduced-order reconstruction | Can a lower-dimensional representation preserve important flow features? |
-| FLOW-EXP-007 | Uncertainty evaluation | Where and under what conditions is reconstruction unreliable? |
-
-## 9. Evaluation metrics
-
-Metrics should be selected to match the intended use and reported with units and definitions. Candidate measures include:
-
-- Mean absolute error (MAE) and root mean square error (RMSE) for velocity components.
-- Vector velocity error and relative error, where meaningful.
-- Spatially resolved error maps.
-- Error in derived quantities only where their numerical definition is robust.
-- Divergence or continuity residuals as physical-consistency diagnostics.
-- Sensor-density and sensor-placement sensitivity.
-- Uncertainty calibration and coverage, where probabilistic estimates are produced.
-- Runtime, memory use, and scaling with domain size.
-
-A low aggregate error can conceal localised errors. Report spatial distributions and failure cases, not only a single score.
-
-## 10. Repository structure
-
-```text
-PHI-FLOW/
-├── README.md
-├── CITATION.cff
-├── LICENSE-STATUS.md
-├── CONTRIBUTING.md
-├── CODE_OF_CONDUCT.md
-├── SECURITY.md
-├── .gitignore
-├── .editorconfig
-├── requirements.txt
-├── docs/
-│   ├── research-objectives.md
-│   ├── scientific-foundations.md
-│   ├── system-architecture.md
-│   ├── data-governance.md
-│   ├── verification-and-validation.md
-│   └── roadmap.md
-├── data/
-│   └── README.md
-├── geometry/
-│   └── README.md
-├── cfd/
-│   └── README.md
-├── src/
-│   └── README.md
-├── experiments/
-│   └── README.md
-├── models/
-│   └── README.md
-├── results/
-│   └── README.md
-└── tests/
-    └── README.md
-```
-
-## 11. Reproducibility and scientific integrity
-
-Each published experiment should identify:
-
-- Geometry and mesh version.
-- CFD solver, version, and numerical settings.
-- Fluid properties and atmospheric assumptions.
-- Boundary and initial conditions.
-- Convergence criteria and residual history.
-- Sensor locations, sampling frequency, and noise assumptions.
-- Reconstruction method and hyperparameters.
-- Reference data used for evaluation.
-- Uncertainty method and limitations.
-- Hardware and runtime where computational performance is reported.
-
-Simulation-generated sensor observations are synthetic measurements. They are useful for controlled algorithm evaluation but do not replace independent sensor or field validation.
-
-## 12. Verification and validation strategy
-
-### Verification
-
-- Mesh quality and mesh-sensitivity studies.
-- Solver convergence and residual checks.
-- Conservation and continuity diagnostics.
-- Boundary-condition and unit checks.
-- Reproducibility across clean runs.
-- Tests for sensor sampling and reconstruction code.
-
-### Validation
-
-Where suitable independent evidence exists:
-- Compare CFD against published benchmark cases.
-- Compare selected configurations with wind-tunnel measurements.
-- Compare reconstructed fields against independent measurement locations.
-- Evaluate performance on geometries and conditions excluded from model development.
-- Document uncertainty and discrepancies.
-
-A reconstruction evaluated only against the same simulation from which it was sampled is a controlled numerical experiment, not field validation.
-
-## 13. Roadmap
-
-### Phase 1 — Problem definition
-- [ ] Review urban aerodynamics and UAM flow-safety literature.
-- [ ] Select a tractable idealised urban geometry.
-- [ ] Define flow regime and boundary-condition assumptions.
-- [ ] Document target flow variables and evaluation criteria.
-
-### Phase 2 — CFD baseline
-- [ ] Prepare geometry and computational domain.
-- [ ] Establish atmospheric inflow conditions.
-- [ ] Run baseline CFD cases.
-- [ ] Assess mesh and numerical sensitivity.
-- [ ] Export reference flow fields reproducibly.
-
-### Phase 3 — Virtual sensing and baseline reconstruction
-- [ ] Define sensor layouts and sampling strategy.
-- [ ] Generate synthetic sparse observations.
-- [ ] Implement interpolation baselines.
-- [ ] Quantify error versus sensor density and placement.
-
-### Phase 4 — Advanced reconstruction
-- [ ] Evaluate POD/DMD or other reduced-order methods.
-- [ ] Explore data assimilation.
-- [ ] Benchmark physics-informed methods against baselines.
-- [ ] Quantify uncertainty and out-of-distribution behaviour.
-
-### Phase 5 — Independent validation pathway
-- [ ] Identify relevant public benchmark or wind-tunnel datasets.
-- [ ] Define comparison methodology.
-- [ ] Evaluate generalisation to independent cases.
-- [ ] Document limitations before discussing potential safety applications.
-
-## 14. Contributing
-
-Contributions are welcome in CFD case preparation, urban geometry, atmospheric modelling, virtual sensing, reconstruction algorithms, verification, visualisation, and scientific documentation.
-
-Before submitting a contribution:
-
-1. Explain the research purpose.
-2. State geometry, flow assumptions, and boundary conditions.
-3. Include units and reproducible settings.
-4. Provide tests or benchmark comparisons.
-5. Distinguish simulated evidence from independent validation.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## 15. About PHI Lab
-
-**PHI Lab — Physics Hybrid Integrity Lab** is an engineering research organisation working at the intersection of physics-based modelling, intelligent systems, simulation, and deployment-oriented engineering, pioneering Digital Intelligent Maintenance for Aircraft Systems in Africa.
-
-The lab's research approach emphasises component- and problem-specific architectures, validation on appropriate engineering testbeds, and transparent evidence of technical readiness.
-
-- Website / research profile: https://smbello.vercel.app
-- GitHub: https://github.com/Sm-bello
-
-## 16. Safety and use disclaimer
-
-PHI-FLOW is a research project. Its outputs are not approved for aircraft control, flight planning, operational wind warnings, or safety-critical decision-making. Any future operational application would require independent validation, safety assessment, and approval by the relevant authorities.
+### Secondary Benchmark: 7-Direction Leave-One-Direction-Out (Mirror-Twin Context)
+Retained strictly as a secondary comparison (`results/cfd_lodo_v03/report.md` and `results/cfd_v04_ablation/report.md`), where mirror twins remain inside the training set. Unconfounded `2⁴ = 16` factorial ablation findings:
+- **Regional scaling alone (`A`):** `0.0000 m/s` RMSE change, `0.000` FAR/TPR change; lifts wake coverage `+3.91 pp` (`τ_z=3.2`: `0.916 → 0.955`, NLL `0.404 → 0.262`) and `+5.86 pp` (`τ_z=12.38`: `0.840 → 0.899`, NLL `0.622 → 0.512`).
+- **Calibrated threshold alone (`B: 3.2 → 12.38`):** drives 100% of the RMSE increase (`1.272 → 1.533 m/s`), 100% of the sensor FAR drop (`10.2% → 1.3%`), and 100% of the fault-TPR drop (`stuck_last_cal60: 93% → 0%`, `misplaced: 65% → 20%`). An exploratory **test-side sensitivity sweep** notes an operating knee at `τ_z ∈ [5, 6]`; runtime gating defaults continue to calibrate `τ_z` strictly from the held-out calibration set.
+- **Downgrade count (`C: min_flag 1 → 2`):** cuts fault-free downgrades `76.0% → 49.5%` (`τ_z=3.2`) and `19.0% → 1.0%` (`τ_z=12.38`).
+- **Legacy inflation `ABSTAIN` (`D`):** comparing conformal-scaled `adaptive_mult ≥ 2.2` caused **100% false `ABSTAIN`** on fault-free CFD runs; **disabled by default** in `v0.5.0-prep` (`abstain_on_mult=False`).
 
 ---
 
-*Status: Research framework under development. Update this README as geometry cases, simulations, algorithms, and validation evidence become available.*
+## 2. CFD Final Residual & Convergence Table (Table 1)
+
+| Case | Final `Time` | `Ux_init` | `Uy_init` | `Uz_init` | `p_init` | `k_init` | `eps/omega` | `cont_global` | Tail `bnd` | Strict Status Label |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `quadrant/dir_0` | 550 | 1.70e-05 | 4.04e-04 | 2.48e-04 | **1.54e-03** | 9.07e-05 | 1.79e-05 | 1.29e-09 | 0 | `CFD_RANS_UNCONVERGED` |
+| `quadrant/dir_15` | 450 | 4.69e-04 | 1.46e-03 | 7.67e-03 | **2.98e-02** | 1.97e-03 | 4.31e-04 | 5.29e-09 | 0 | `CFD_RANS_UNCONVERGED` |
+| `quadrant/dir_30` | 450 | 5.78e-04 | 8.49e-04 | 7.99e-03 | **3.00e-02** | 2.13e-03 | 5.55e-04 | 1.60e-08 | 0 | `CFD_RANS_UNCONVERGED` |
+| `quadrant/dir_45` | 450 | 5.31e-04 | 5.17e-04 | 6.12e-03 | **2.43e-02** | 1.62e-03 | 4.57e-04 | −8.11e-08 | 0 | `CFD_RANS_UNCONVERGED` |
+| `quadrant/dir_60` | 450 | 8.42e-04 | 5.73e-04 | 7.93e-03 | **2.98e-02** | 2.11e-03 | 5.50e-04 | 5.07e-08 | 0 | `CFD_RANS_UNCONVERGED` |
+| `quadrant/dir_75` | 450 | 1.43e-03 | 4.61e-04 | 7.48e-03 | **3.01e-02** | 1.97e-03 | 4.32e-04 | 3.73e-08 | 0 | `CFD_RANS_UNCONVERGED` |
+| `quadrant/dir_90` | 450 | 2.94e-04 | 1.26e-05 | 1.79e-04 | **1.35e-03** | 6.08e-05 | 1.19e-05 | 8.24e-10 | 0 | `CFD_RANS_UNCONVERGED` |
+| `gci_coarse (wl=0, orig)` | 208 | 2.94e-06 | 8.21e-05 | 4.48e-05 | 9.25e-05 | 2.03e-05 | 1.64e-06 | 1.83e-09 | 0 | `CFD_RANS_UNCONVERGED`* |
+| `gci_coarse_wl1 (new)` | 550 | 1.45e-05 | 3.01e-04 | 1.59e-04 | **1.31e-03** | 4.86e-05 | 9.02e-06 | −1.28e-09 | 0 | `CFD_RANS_UNCONVERGED` |
+| `gci_medium (wl=1)` | 550 | 1.70e-05 | 4.04e-04 | 2.48e-04 | **1.54e-03** | 9.07e-05 | 1.79e-05 | 1.29e-09 | 0 | `CFD_RANS_UNCONVERGED` |
+| `gci_fine (wl=1)` | 550 | 2.96e-05 | 8.12e-04 | 4.77e-04 | **2.27e-03** | 1.60e-04 | 3.87e-05 | 1.52e-09 | 0 | `CFD_RANS_UNCONVERGED` |
+| `isolated_v02 (kOmegaSST)` | 306 | 7.50e-07 | 1.45e-05 | 5.61e-05 | 3.87e-05 | 9.15e-05 | 1.08e-06 | 3.21e-10 | **2** | `CFD_RANS_UNCONVERGED` |
+
+*\*`gci_coarse (wl=0)` met `≤ 1e-4` on all initial residuals with `0` trailing bounding messages, but lacks a saved probe-drift history required by the strict dual convergence criterion.*
+
+---
+
+## 3. Grid Sensitivity (Both Tables Kept; Exact Celik et al. 2008, No Assumed `p=2`)
+
+### 3A. Original `v0.4.0` GCI (`coarse` lacked `wake_level=1`; `results/openfoam_multidir/gci_summary/`)
+- `gci_coarse` (`13,152` cells, `wl=0`): `L_w = 17.350 m`, `min U_x = −1.4617 m/s`, RMS to medium = `0.9783 m/s`.
+- `gci_medium` (`52,744` cells, `wl=1`): `L_w = 27.674 m`, `min U_x = −1.3992 m/s`.
+- `gci_fine` (`96,672` cells, `wl=1`): `L_w = 27.595 m`, `min U_x = −1.5396 m/s`, RMS to medium = `0.0734 m/s`.
+- Exact Celik `L_w`: `r21=1.224, r32=1.589, e_a21=0.286%, e_a32=37.306%`, **oscillatory**, `p_obs` capped at `10.0`, `asymptotic_range_ratio = 0.898`.
+
+### 3B. Uniform `wake_level=1` GCI (`results/openfoam_multidir/gci_uniform_summary/`)
+- `gci_coarse_wl1` (`26,676` cells, `wl=1`): `L_w = 24.699 m`, `min U_x = −1.2788 m/s`, RMS to medium = **`0.2404 m/s`**.
+- `medium → fine` centerline RMS = **`0.0734 m/s`**.
+- **Wake length `L_w`:** `r21=1.224, r32=1.255, e_a21=0.288%, e_a32=10.749%`, **oscillatory**, `p_obs` capped at `10.0`, **`asymptotic_range_ratio = 0.269 ≠ 1.0`**.
+- **Peak reverse velocity `min U_x`:** **monotonic** (`p = 1.439`), `e_a21 = 9.119%`, `e_a32 = 8.605%`, **`GCI_fine = 33.789%`**, `asymptotic_range_ratio = 1.625`.
+- **Conclusion:** **Grid independence is NOT claimed.**
+
+---
+
+## 4. Reproducing From a Clean Checkout
+```bash
+# 1. Automated unit, contract, symmetry, export-time, and default-gating tests
+PYTHONPATH=src python -m pytest -W ignore -v
+
+# 2. Headline 4-orbit symmetry-aware hold-out
+PYTHONPATH=src:. python experiments/run_orbit_holdout.py
+
+# 3. Exact Celik (2008) GCI analysis (original table)
+PYTHONPATH=src python experiments/analyze_gci.py
+
+# 4. Secondary 7-dir LODO & v0.4.0 comparison
+PYTHONPATH=src python experiments/run_phase1_phase2_phase3.py
+PYTHONPATH=src:. python experiments/run_v04_comparison.py
+
+# 5. Interactive dashboard (stdlib ThreadingHTTPServer, NOT live CFD)
+PYTHONPATH=src python -m phi_flow.api --port 8088
+```
+
+---
+
+## 5. Safety Boundaries & Author / Licence
+- **Not claimed:** Certified aviation/UAM software, operational wind warnings, guaranteed uncertainty under shift, live CFD in the dashboard, grid independence, or wind-tunnel validation.
+- **Author:** Mohammed Bello Sani, Physics Hybrid Integrity Lab (PHI Lab), Nigeria (`email: TODO`, `ORCID: TODO`).
+- **Licence:** MIT License (`LICENSE`). External OpenStreetMap data (on separate experimental branch only) retains © OpenStreetMap contributors (`ODbL 1.0`).
