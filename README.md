@@ -17,7 +17,25 @@ The project investigates how computational fluid dynamics (CFD), virtual sensing
 
 The central research challenge is to infer a spatially and temporally varying flow field from limited observations while preserving physical consistency and communicating uncertainty.
 
-> **Research status:** This repository is a simulation-first research framework under development. It does not provide a certified flight-safety system, operational wind-warning service, or validated real-time urban airflow product.
+> **Research status (`v0.3.0`):** Simulation-first research framework under active development. See [`docs/preliminary-results-facts.md`](docs/preliminary-results-facts.md) for verified numbers, setups, and explicit limits.
+>
+> - **Verified:** `10/10 pytest` unit/contract/leakage tests; OpenFOAM v2406 `realizableKE` solver behaviour across 7 wind directions (`0°–90°`, `52,744` cells, `0` trailing `bounding` messages); 3-mesh GCI wake-length convergence (`GCI_fine = 0.72%`, medium→fine RMS `0.073 m/s`); CFD-only LODO + 200-seed Monte Carlo + 7-fault curves (`results/cfd_lodo_v03/report.md`); interactive `BENCHMARK` / `DEPLOYMENT-LIKE` dashboard.
+> - **NOT yet validated:** Raw wind-tunnel station CSVs (AIJ Case A / Meng & Hibi 1998, CEDVAL) have not yet been ingested (FAC2 / hit-rate pending). Oblique CFD residuals (`15°–75°`) stopped at `endTime=450` above `1e-4` on `p`. Cross-geometry generalization, IDDES/LES, and eVTOL rotor wakes are not yet executed.
+> - **NOT claimed:** Certified flight-safety software, guaranteed uncertainty under distribution shift (split-conformal coverage is **marginal** and **calibrated**, never **certified**), live CFD in the dashboard (dashboard banner states: *"Precomputed reference + live sparse reconstruction, NOT live CFD"*), or operational wind warnings.
+>
+> ### Reproducing `v0.3.0` from a clean checkout
+> ```bash
+> # 1. Unit, contract, leakage-guard, and fault-injector tests
+> PYTHONPATH=src python -m pytest -v
+> # 2. Multi-direction OpenFOAM v2406 CFD (WSL2/Linux, serial, nice -n 19)
+> bash cfd/cases/aij_multidir/run_quadrant.sh
+> bash cfd/cases/aij_multidir/run_gci.sh
+> # 3. Analyze GCI + run CFD-only LODO, 200-seed MC, faults & reliability diagram
+> PYTHONPATH=src python experiments/analyze_gci.py
+> PYTHONPATH=src python experiments/run_phase1_phase2_phase3.py
+> # 4. Launch interactive dashboard (BENCHMARK / DEPLOYMENT-LIKE)
+> PYTHONPATH=src python -m phi_flow.api --port 8088
+> ```
 
 ---
 

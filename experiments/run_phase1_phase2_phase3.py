@@ -146,7 +146,7 @@ def main() -> None:
                     "mpiw_95": rep.mpiw_95,
                     "gaussian_nll": rep.gaussian_nll,
                     "latency_ms": rep.latency_ms,
-                    "validity_flag": rep.validity_flag.value,
+                    "validity_flag": rep.validity_flag,
                     "region_cov_95": rc,
                     "raw_conformal_scale": raw_scale if m.name == "gappy_pod_fault_aware" else None,
                 }
@@ -199,7 +199,7 @@ def main() -> None:
             d["latency_ms"].append(rep.latency_ms)
             if m_obj.name == "gappy_pod_fault_aware":
                 d["flagged_healthy"].append(float(res.notes.get("n_flagged_faults", 0)) / n_sensors)
-                d["sys_downgraded"].append(1.0 if res.validity_flag.value != "VALID" else 0.0)
+                d["sys_downgraded"].append(1.0 if res.validity_flag != "VALID" and res.validity_flag.value != "VALID" else 0.0)
 
     mc_summary = {
         m: {k: bootstrap_summary(v) for k, v in vals.items() if v}
@@ -317,7 +317,7 @@ def main() -> None:
     ax.plot([0.4, 1.0], [0.4, 1.0], "k--", lw=1.2, label="Ideal calibration")
     ax.plot(noms, emp_uncal, "o-", lw=2, color="#f59e0b", label="Uncalibrated FA-POD")
     ax.plot(noms, emp_cal, "s-", lw=2, color="#0284c7", label="Split-conformal FA-POD")
-    ax.set_title("PHI-FLOW v0.3.0 [CFD_RANS] — Reliability Diagram (LODO held-out dirs)")
+    ax.set_title("PHI-FLOW v0.3.0 [CFD_RANS] — Reliability Diagram\n(LODO held-out wind directions, marginal coverage)")
     ax.set_xlabel("Nominal coverage")
     ax.set_ylabel("Empirical coverage (withheld fluid points)")
     ax.set_xlim(0.45, 1.0)

@@ -1,0 +1,37 @@
+{
+  "data_source": "CFD_RANS",
+  "meshes": {
+    "gci_coarse": {
+      "cells": 13152,
+      "min_u_x_mps": -1.4617,
+      "min_u_x_loc_m": 13.0,
+      "wake_length_m": 17.35,
+      "wake_L_over_H": 0.867
+    },
+    "gci_medium": {
+      "cells": 52744,
+      "min_u_x_mps": -1.3992,
+      "min_u_x_loc_m": 19.0,
+      "wake_length_m": 27.674,
+      "wake_L_over_H": 1.384
+    },
+    "gci_fine": {
+      "cells": 96672,
+      "min_u_x_mps": -1.5396,
+      "min_u_x_loc_m": 17.0,
+      "wake_length_m": 27.595,
+      "wake_L_over_H": 1.38
+    }
+  },
+  "centerline_rms_coarse_vs_medium_mps": 0.9783,
+  "centerline_rms_medium_vs_fine_mps": 0.0734,
+  "gci_wake_length": {
+    "r21": 1.224,
+    "r32": 1.589,
+    "e21_rel_pct": 0.29,
+    "e32_rel_pct": 37.31,
+    "p_used": 2.0,
+    "gci_medium_pct": 30.59,
+    "gci_fine_pct": 0.72
+  }
+}
