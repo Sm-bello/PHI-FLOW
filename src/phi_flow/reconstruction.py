@@ -1,0 +1,483 @@
+"""Transparent, uncertainty-aware 3D urban airflow reconstruction methods.
+
+All reconstructors share one interface (`reconstruct(target_field_template, obs)`)
+and return a `ReconstructionResult` with:
+  - reconstructed velocity components (u_hat, v_hat, w_hat) with hard solid masking
+  - spatial uncertainty estimates (sigma_u, sigma_v, sigma_w) >= 0
+  - normalized continuity/divergence residual over interior fluid cells
+  - wall penetration diagnostic (0.0 m/s inside buildings)
+  - validity flag & per-voxel validity map (VALID=2, DEGRADED=1, ABSTAIN=0)
+  - measured wall-clock reconstruction latency (ms)
+"""
+
+from __future__ import annotations
+
+import time
+from abc import ABC, abstractmethod
+from typing import Sequence
+
+import numpy as np
+from scipy.interpolate import RBFInterpolator
+from scipy.spatial import cKDTree
+from sklearn.gaussian_process import GaussianProcessRegressor
+from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
+
+from phi_flow.contracts import (
+    FlowField,
+    ReconstructionResult,
+    SensorObservation,
+    ValidityFlag,
+)
+
+
+def compute_divergence_residual_norm(
+    u: np.ndarray,
+    v: np.ndarray,
+    w: np.ndarray,
+    x: np.ndarray,
+    y: np.ndarray,
+    z: np.ndarray,
+    fluid_mask: np.ndarray,
+    u_ref: float,
+) -> float:
+    """Normalized L2 divergence residual (L / U_ref) * RMS(div u) on interior fluid cells."""
+    if min(len(x), len(y), len(z)) < 3:
+        return 0.0
+    dx = np.gradient(x)
+    dy = np.gradient(y)
+    dz = np.gradient(z)
+    du_dx = np.gradient(u, x, axis=0)
+    dv_dy = np.gradient(v, y, axis=1)
+    dw_dz = np.gradient(w, z, axis=2)
+    div = du_dx + dv_dy + dw_dz
+
+    # Restrict strictly to cells whose 6 face-neighbors are all fluid
+    interior = fluid_mask.copy()
+    interior[0, :, :] = False
+    interior[-1, :, :] = False
+    interior[:, 0, :] = False
+    interior[:, -1, :] = False
+    interior[:, :, 0] = False
+    interior[:, :, -1] = False
+    interior &= np.roll(fluid_mask, 1, axis=0) & np.roll(fluid_mask, -1, axis=0)
+    interior &= np.roll(fluid_mask, 1, axis=1) & np.roll(fluid_mask, -1, axis=1)
+    interior &= np.roll(fluid_mask, 1, axis=2) & np.roll(fluid_mask, -1, axis=2)
+    if not np.any(interior):
+        return 0.0
+
+    char_len = float(np.cbrt((x[-1] - x[0]) * (y[-1] - y[0]) * (z[-1] - z[0])))
+    scale = char_len / max(u_ref, 1e-6)
+    rms_div = float(np.sqrt(np.mean(div[interior] ** 2)))
+    _ = (dx, dy, dz)  # kept explicit for future cell-weighted norm
+    return float(scale * rms_div)
+
+
+def _compute_validity(
+    fluid_mask: np.ndarray,
+    grid_pts: np.ndarray,
+    sensor_pts: np.ndarray,
+    sigma_speed: np.ndarray,
+    u_ref: float,
+    n_usable: int,
+    n_total: int,
+    min_sensors: int = 3,
+    valid_dist_m: float = 28.0,
+    degraded_dist_m: float = 55.0,
+) -> tuple[ValidityFlag, np.ndarray]:
+    """Compute global and per-voxel validity maps from sensor coverage & uncertainty."""
+    vmap = np.zeros(fluid_mask.shape, dtype=np.uint8)
+    if n_usable < min_sensors or len(sensor_pts) == 0:
+        return ValidityFlag.ABSTAIN, vmap
+
+    tree = cKDTree(sensor_pts)
+    dists, _ = tree.query(grid_pts)
+    dist_grid = dists.reshape(fluid_mask.shape)
+
+    sig_ratio = sigma_speed / max(u_ref, 1e-6)
+    valid_vox = fluid_mask & (dist_grid <= valid_dist_m) & (sig_ratio <= 0.35)
+    degraded_vox = fluid_mask & (~valid_vox) & (dist_grid <= degraded_dist_m) & (sig_ratio <= 0.65)
+    vmap[valid_vox] = 2
+    vmap[degraded_vox] = 1
+
+    usable_frac = n_usable / max(n_total, 1)
+    valid_frac = float(valid_vox.sum()) / max(int(fluid_mask.sum()), 1)
+    if usable_frac < 0.4 or valid_frac < 0.10:
+        return ValidityFlag.ABSTAIN, vmap
+    if usable_frac < 0.85 or valid_frac < 0.45:
+        return ValidityFlag.DEGRADED, vmap
+    return ValidityFlag.VALID, vmap
+
+
+def _filter_active_sensors(
+    obs: SensorObservation,
+    robust_gating: bool = False,
+    mad_thresh: float = 4.0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """Extract finite usable sensors; optionally reject extreme spike outliers via MAD."""
+    usable = obs.usable_mask
+    pts = obs.network.positions_enu[usable]
+    vals = obs.values[usable]
+    stds = obs.noise_std[usable]
+    n_rejected = 0
+
+    if robust_gating and len(vals) >= 6:
+        speeds = np.linalg.norm(vals, axis=1)
+        med = float(np.median(speeds))
+        mad = float(np.median(np.abs(speeds - med)))
+        scale = max(1.4826 * mad, 0.5)
+        keep = np.abs(speeds - med) <= mad_thresh * scale
+        if int(keep.sum()) >= 3:
+            n_rejected = int((~keep).sum())
+            pts = pts[keep]
+            vals = vals[keep]
+            stds = stds[keep]
+    return pts, vals, stds, n_rejected
+
+
+def _finalize_result(
+    method_name: str,
+    template: FlowField,
+    obs: SensorObservation,
+    u_hat: np.ndarray,
+    v_hat: np.ndarray,
+    w_hat: np.ndarray,
+    sigma_u: np.ndarray,
+    sigma_v: np.ndarray,
+    sigma_w: np.ndarray,
+    sensor_pts: np.ndarray,
+    latency_ms: float,
+    notes: dict | None = None,
+) -> ReconstructionResult:
+    solid = template.solid_mask
+    fluid = template.fluid_mask
+    u_hat = np.where(solid, 0.0, u_hat)
+    v_hat = np.where(solid, 0.0, v_hat)
+    w_hat = np.where(solid, 0.0, w_hat)
+    sigma_u = np.where(solid, 0.0, np.maximum(sigma_u, 1e-3))
+    sigma_v = np.where(solid, 0.0, np.maximum(sigma_v, 1e-3))
+    sigma_w = np.where(solid, 0.0, np.maximum(sigma_w, 1e-3))
+
+    wall_pen = float(np.sqrt(np.mean(u_hat[solid] ** 2 + v_hat[solid] ** 2 + w_hat[solid] ** 2))) if np.any(solid) else 0.0
+    div_norm = compute_divergence_residual_norm(
+        u_hat, v_hat, w_hat, template.x, template.y, template.z, fluid, template.reference_speed
+    )
+    sigma_speed = np.sqrt(sigma_u**2 + sigma_v**2 + sigma_w**2)
+    flag, vmap = _compute_validity(
+        fluid_mask=fluid,
+        grid_pts=template.grid_points,
+        sensor_pts=sensor_pts,
+        sigma_speed=sigma_speed,
+        u_ref=template.reference_speed,
+        n_usable=len(sensor_pts),
+        n_total=obs.network.n_sensors,
+    )
+    return ReconstructionResult(
+        method_name=method_name,
+        u_hat=u_hat,
+        v_hat=v_hat,
+        w_hat=w_hat,
+        sigma_u=sigma_u,
+        sigma_v=sigma_v,
+        sigma_w=sigma_w,
+        div_residual_norm=div_norm,
+        wall_penetration_mps=wall_pen,
+        validity_flag=flag,
+        validity_map=vmap,
+        latency_ms=latency_ms,
+        n_sensors_used=len(sensor_pts),
+        notes=notes or {},
+    )
+
+
+class BaseReconstructor(ABC):
+    """Unified interface for all PHI-FLOW reconstruction baselines and models."""
+
+    name: str = "base"
+
+    @abstractmethod
+    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+        """Estimate 3D velocity + uncertainty on template grid from sparse obs."""
+
+
+class IDWReconstructor(BaseReconstructor):
+    """Inverse-Distance Weighting (transparent baseline, Contract 4)."""
+
+    def __init__(self, power: float = 2.0, eps_m: float = 2.0, robust_gating: bool = False) -> None:
+        self.power = power
+        self.eps_m = eps_m
+        self.robust_gating = robust_gating
+        self.name = "idw_robust" if robust_gating else "idw"
+
+    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+        t0 = time.perf_counter()
+        pts, vals, stds, n_rej = _filter_active_sensors(obs, robust_gating=self.robust_gating)
+        shape = template.shape
+        if len(pts) == 0:
+            zeros = np.zeros(shape, dtype=np.float64)
+            big = np.full(shape, template.reference_speed, dtype=np.float64)
+            return _finalize_result(self.name, template, obs, zeros, zeros, zeros, big, big, big, pts, (time.perf_counter() - t0) * 1e3)
+
+        grid_pts = template.grid_points
+        diff = grid_pts[:, None, :] - pts[None, :, :]
+        dist = np.linalg.norm(diff, axis=-1)
+        weights = 1.0 / (dist + self.eps_m) ** self.power
+        w_sum = np.sum(weights, axis=1, keepdims=True)
+        w_norm = weights / np.maximum(w_sum, 1e-12)
+
+        pred = w_norm @ vals  # (M, 3)
+        # Distance-inflated weighted spread as a transparent uncertainty proxy
+        min_dist = np.min(dist, axis=1, keepdims=True)
+        obs_var = np.mean(stds**2, axis=0, keepdims=True) if stds.size else 0.04
+        weighted_var = np.sum(w_norm[:, :, None] * (vals[None, :, :] - pred[:, None, :]) ** 2, axis=1)
+        # Scale spread smoothly with distance from closest active probe
+        dist_factor = np.clip(min_dist / 25.0, 0.25, 1.5)
+        sig = np.sqrt(np.maximum(weighted_var * 0.55 + obs_var, 1e-4)) * dist_factor
+
+        latency_ms = (time.perf_counter() - t0) * 1e3
+        return _finalize_result(
+            self.name,
+            template,
+            obs,
+            pred[:, 0].reshape(shape),
+            pred[:, 1].reshape(shape),
+            pred[:, 2].reshape(shape),
+            sig[:, 0].reshape(shape),
+            sig[:, 1].reshape(shape),
+            sig[:, 2].reshape(shape),
+            pts,
+            latency_ms,
+            notes={"power": self.power, "eps_m": self.eps_m, "n_rejected_outliers": n_rej},
+        )
+
+
+class RBFReconstructor(BaseReconstructor):
+    """Regularized Radial Basis Function interpolator with distance-aware uncertainty."""
+
+    def __init__(self, kernel: str = "thin_plate_spline", smoothing: float = 0.5, robust_gating: bool = False) -> None:
+        self.kernel = kernel
+        self.smoothing = smoothing
+        self.robust_gating = robust_gating
+        self.name = "rbf_robust" if robust_gating else "rbf"
+
+    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+        t0 = time.perf_counter()
+        pts, vals, stds, n_rej = _filter_active_sensors(obs, robust_gating=self.robust_gating)
+        shape = template.shape
+        if len(pts) < 4:
+            fallback = IDWReconstructor(robust_gating=self.robust_gating).reconstruct(template, obs)
+            fallback.method_name = self.name
+            fallback.notes["fallback"] = "idw_insufficient_points"
+            return fallback
+
+        rbf = RBFInterpolator(pts, vals, kernel=self.kernel, smoothing=self.smoothing)
+        grid_pts = template.grid_points
+        pred = rbf(grid_pts)
+        # Clip extreme polynomial extrapolation spikes outside domain
+        v_cap = 2.5 * max(template.reference_speed, 1.0)
+        pred = np.clip(pred, -v_cap, v_cap)
+
+        # Residual + distance-to-nearest-sensor heuristic uncertainty
+        resid_std = np.std(rbf(pts) - vals, axis=0, keepdims=True)
+        obs_std = np.mean(stds, axis=0, keepdims=True) if stds.size else 0.1
+        base_sig = np.maximum(np.hypot(resid_std, obs_std), 0.15)
+        tree = cKDTree(pts)
+        min_dist, _ = tree.query(grid_pts)
+        field_scale = np.std(vals, axis=0, keepdims=True)
+        sig = base_sig + 0.5 * field_scale * (1.0 - np.exp(-min_dist[:, None] / 28.0))
+
+        latency_ms = (time.perf_counter() - t0) * 1e3
+        return _finalize_result(
+            self.name,
+            template,
+            obs,
+            pred[:, 0].reshape(shape),
+            pred[:, 1].reshape(shape),
+            pred[:, 2].reshape(shape),
+            sig[:, 0].reshape(shape),
+            sig[:, 1].reshape(shape),
+            sig[:, 2].reshape(shape),
+            pts,
+            latency_ms,
+            notes={"kernel": self.kernel, "smoothing": self.smoothing, "n_rejected_outliers": n_rej},
+        )
+
+
+class GPReconstructor(BaseReconstructor):
+    """Gaussian Process Regressor providing exact Bayesian posterior predictive std dev."""
+
+    def __init__(self, length_scale_init: float = 25.0, robust_gating: bool = False, seed: int = 0) -> None:
+        self.length_scale_init = length_scale_init
+        self.robust_gating = robust_gating
+        self.seed = seed
+        self.name = "gp_robust" if robust_gating else "gp"
+
+    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+        t0 = time.perf_counter()
+        pts, vals, stds, n_rej = _filter_active_sensors(obs, robust_gating=self.robust_gating)
+        shape = template.shape
+        if len(pts) < 3:
+            zeros = np.zeros(shape, dtype=np.float64)
+            big = np.full(shape, template.reference_speed, dtype=np.float64)
+            return _finalize_result(self.name, template, obs, zeros, zeros, zeros, big, big, big, pts, (time.perf_counter() - t0) * 1e3)
+
+        grid_pts = template.grid_points
+        fluid_flat = template.fluid_mask.ravel()
+        query_pts = grid_pts[fluid_flat]
+
+        preds_full = np.zeros((grid_pts.shape[0], 3), dtype=np.float64)
+        sigs_full = np.zeros((grid_pts.shape[0], 3), dtype=np.float64)
+        ls_fitted: list[float] = []
+        noise_init = max(float(np.mean(stds**2)) if stds.size else 0.04, 1e-3)
+
+        for comp in range(3):
+            y = vals[:, comp]
+            y_mean = float(np.mean(y))
+            var_init = max(float(np.var(y)), 0.1)
+            kernel = ConstantKernel(var_init, (1e-2, 1e3)) * RBF(
+                length_scale=self.length_scale_init, length_scale_bounds=(4.0, 200.0)
+            ) + WhiteKernel(noise_level=noise_init, noise_level_bounds=(1e-4, 25.0))
+            gpr = GaussianProcessRegressor(
+                kernel=kernel,
+                n_restarts_optimizer=1,
+                random_state=self.seed + comp,
+                normalize_y=False,
+            )
+            gpr.fit(pts, y - y_mean)
+            mu, sd = gpr.predict(query_pts, return_std=True)
+            preds_full[fluid_flat, comp] = mu + y_mean
+            sigs_full[fluid_flat, comp] = sd
+            ls_fitted.append(float(gpr.kernel_.k1.k2.length_scale))
+
+        latency_ms = (time.perf_counter() - t0) * 1e3
+        return _finalize_result(
+            self.name,
+            template,
+            obs,
+            preds_full[:, 0].reshape(shape),
+            preds_full[:, 1].reshape(shape),
+            preds_full[:, 2].reshape(shape),
+            sigs_full[:, 0].reshape(shape),
+            sigs_full[:, 1].reshape(shape),
+            sigs_full[:, 2].reshape(shape),
+            pts,
+            latency_ms,
+            notes={"fitted_length_scales_m": ls_fitted, "n_rejected_outliers": n_rej},
+        )
+
+
+class GappyPODReconstructor(BaseReconstructor):
+    """Regularized Gappy POD (Everson & Sirovich) with analytical Bayesian UQ.
+
+    Trained strictly on an offline snapshot library (`fit()`), keeping the held-out
+    test case completely unseen. Adds truncation variance from discarded POD modes
+    so uncertainty remains honest even when sensor count is high.
+    """
+
+    def __init__(self, n_modes: int = 8, ridge: float = 0.15, robust_gating: bool = False) -> None:
+        self.n_modes = n_modes
+        self.ridge = ridge
+        self.robust_gating = robust_gating
+        self.name = "gappy_pod_robust" if robust_gating else "gappy_pod"
+        self.mean_vec_: np.ndarray | None = None
+        self.modes_: np.ndarray | None = None  # (3*n_fluid, r)
+        self.singular_values_: np.ndarray | None = None
+        self.trunc_var_: np.ndarray | None = None  # (3*n_fluid,)
+        self.fluid_mask_: np.ndarray | None = None
+        self.n_fluid_: int = 0
+        self._fluid_xyz: np.ndarray | None = None
+
+    def fit(self, snapshots: Sequence[FlowField]) -> "GappyPODReconstructor":
+        if len(snapshots) < 2:
+            raise ValueError("GappyPODReconstructor requires at least 2 training snapshots.")
+        ref = snapshots[0]
+        fluid = ref.fluid_mask
+        self.fluid_mask_ = fluid
+        self.n_fluid_ = int(fluid.sum())
+        grid_pts = ref.grid_points
+        self._fluid_xyz = grid_pts[fluid.ravel()]
+
+        cols = []
+        for s in snapshots:
+            if s.shape != ref.shape or not np.array_equal(s.fluid_mask, fluid):
+                raise ValueError("All POD training snapshots must share identical grid and geometry.")
+            vec = np.concatenate([s.u[fluid], s.v[fluid], s.w[fluid]])
+            cols.append(vec)
+        mat = np.column_stack(cols)  # (3*n_fluid, M)
+        self.mean_vec_ = np.mean(mat, axis=1)
+        centered = mat - self.mean_vec_[:, None]
+
+        u_mat, s_vals, _ = np.linalg.svd(centered, full_matrices=False)
+        r = min(self.n_modes, u_mat.shape[1])
+        self.modes_ = u_mat[:, :r]
+        self.singular_values_ = s_vals[:r]
+
+        # Estimate per-DOF residual variance from truncated modes + small baseline floor
+        recon = self.modes_ @ (self.modes_.T @ centered)
+        resid = centered - recon
+        self.trunc_var_ = np.mean(resid**2, axis=1) + 1e-3
+        return self
+
+    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+        if self.modes_ is None or self.mean_vec_ is None or self._fluid_xyz is None or self.trunc_var_ is None:
+            raise RuntimeError("GappyPODReconstructor must be fit() on training snapshots before reconstruct().")
+        t0 = time.perf_counter()
+        pts, vals, stds, n_rej = _filter_active_sensors(obs, robust_gating=self.robust_gating)
+        shape = template.shape
+        fluid = template.fluid_mask
+        n_f = self.n_fluid_
+
+        if len(pts) == 0:
+            rec_vec = self.mean_vec_
+            var_vec = self.trunc_var_ + np.sum(
+                (self.modes_ * (self.singular_values_ / np.sqrt(max(len(self.singular_values_), 1)))) ** 2, axis=1
+            )
+        else:
+            tree = cKDTree(self._fluid_xyz)
+            _, idx = tree.query(pts)
+            row_idx = np.concatenate([idx, idx + n_f, idx + 2 * n_f])
+            y_vec = np.concatenate([vals[:, 0], vals[:, 1], vals[:, 2]])
+            m_mat = self.modes_[row_idx, :]  # (3*K, r)
+            rhs = y_vec - self.mean_vec_[row_idx]
+
+            # Regularized Bayesian ridge solve using empirical modal prior variance
+            s_var = (self.singular_values_**2) / max(len(self.singular_values_), 1)
+            obs_var = max(float(np.mean(stds**2)) if stds.size else 0.09, 1e-3)
+            prior_prec = self.ridge * (obs_var / np.maximum(s_var, 1e-4))
+            gram = m_mat.T @ m_mat + np.diag(prior_prec)
+            cov_a = obs_var * np.linalg.inv(gram)
+            a_hat = np.linalg.solve(gram, m_mat.T @ rhs)
+
+            rec_vec = self.mean_vec_ + self.modes_ @ a_hat
+            # Epistemic modal variance + truncated-mode variance
+            epistemic_var = np.sum((self.modes_ @ cov_a) * self.modes_, axis=1)
+            var_vec = np.maximum(epistemic_var + self.trunc_var_, 1e-4)
+
+        u_hat = np.zeros(shape, dtype=np.float64)
+        v_hat = np.zeros(shape, dtype=np.float64)
+        w_hat = np.zeros(shape, dtype=np.float64)
+        su = np.zeros(shape, dtype=np.float64)
+        sv = np.zeros(shape, dtype=np.float64)
+        sw = np.zeros(shape, dtype=np.float64)
+        u_hat[fluid], v_hat[fluid], w_hat[fluid] = rec_vec[:n_f], rec_vec[n_f : 2 * n_f], rec_vec[2 * n_f :]
+        sd = np.sqrt(var_vec)
+        su[fluid], sv[fluid], sw[fluid] = sd[:n_f], sd[n_f : 2 * n_f], sd[2 * n_f :]
+
+        latency_ms = (time.perf_counter() - t0) * 1e3
+        return _finalize_result(
+            self.name,
+            template,
+            obs,
+            u_hat,
+            v_hat,
+            w_hat,
+            su,
+            sv,
+            sw,
+            pts,
+            latency_ms,
+            notes={
+                "n_modes": int(self.modes_.shape[1]),
+                "ridge": self.ridge,
+                "n_rejected_outliers": n_rej,
+            },
+        )

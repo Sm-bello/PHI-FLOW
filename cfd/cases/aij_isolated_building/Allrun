@@ -1,0 +1,15 @@
+#!/bin/sh
+cd "${0%/*}" || exit 1
+. "${WM_PROJECT_DIR:?Source OpenFOAM bashrc first}/bin/tools/RunFunctions"
+
+if [ ! -f constant/triSurface/building.stl ]; then
+    echo "Missing constant/triSurface/building.stl — generate it via phi_flow.geometry.make_isolated_building().export_stl(...)"
+    exit 1
+fi
+
+runApplication blockMesh
+runApplication surfaceFeatureExtract
+runApplication snappyHexMesh -overwrite
+runApplication checkMesh
+runApplication simpleFoam
+runApplication postProcess -func sampleDict -latestTime
