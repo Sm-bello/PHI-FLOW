@@ -29,7 +29,8 @@
 
 ## 2. State-of-the-Art Positioning
 
-- **Urban CFD Validation:** COST 732 (Franke et al., 2007), AIJ Guidelines (Tominaga et al., 2008), Blocken (2015), CEDVAL (Univ. of Hamburg).
+- **Direct Polimi / RMIT Anchor (UAM Microscale Wind):** Nithya, D. S., Monteleone, F., Quaranta, G., Liang, M., & Muscarello, V. (*Drones*, 2025, 9, 863, `10.3390/drones9120863`) introduce a WRF-coupled Stochastic Microscale Wind Model (`QUIC-URB` + `TurbSim`) validated on Meng & Hibi (1998, 1:1:2 isolated building), Taymourtash (2022, Polimi PhD thesis), and Xie/Coceal/Castro (2019, 64-building LES). Critically, Section 5 explicitly identifies **five gaps PHI-FLOW addresses directly**: (1) rigorous UQ/variability bounds (p. 24), (2) closed-source `QUIC-URB` license dependency (p. 6), (3) lateral & oblique-wind wake bias (>30% MRE / up to 3 m/s RMSE), (4) absence of live sparse-sensor assimilation (forward runtime ~1.5–6 h), and (5) cautious readiness gating before ML coupling (p. 23).
+- **Urban CFD Validation:** COST 732 (Franke et al., 2007), AIJ Guidelines (Tominaga et al., 2008), Blocken (2015), CEDVAL (Univ. of Hamburg), and the open staggered-urban LES dataset of Xie, Coceal & Castro (2019).
 - **Sparse Sensing & ROM:** Gappy POD (Everson & Sirovich, 1995), QR-pivoting optimal placement (Manohar et al., 2018), SHRED (Williams, Zahn & Kutz, 2024).
 - **Physics-Informed ML & Operators:** PINNs (Raissi et al., 2019), FNO (Li et al., 2021), DeepONet (Lu et al., 2021), PINO (Li et al., 2024), spatial-block SDF-conditioned urban FNO (Chen et al., 2025).
 - **Data Assimilation & UQ:** EnKF (Evensen, 2003), Conformal Prediction (Angelopoulos & Bates, 2023).

@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PHI-FLOW: Physics-Informed Virtual Sensing, Fault-Aware Uncertainty Quantification, and 3D Flow Reconstruction for Safe Urban Air Mobility</title>
+  <meta name="author" content="Mohammed Bello Sani" />
+  <meta name="description" content="PHI Lab technical research note introducing PHI-FLOW v0.2.0: an open-source, simulation-first framework for physics-informed 3D urban airflow reconstruction, fault-aware uncertainty quantification under stuck-at and spike sensor corruption, OpenFOAM v2406 canonical validation, and traceable advisory safety boundaries for eVTOL and Urban Air Mobility (UAM) operations." />
+  <meta name="keywords" content="Urban Air Mobility, UAM, eVTOL, Physics-Informed Virtual Sensing, Flow Reconstruction, Uncertainty Quantification, Conformal Prediction, Sensor Fault Tolerance, Huber-IRLS, Gappy POD, Neural Operators, Data Assimilation, OpenFOAM, Vertiport Microscale Wind, Urban Boundary Layer, Digital Twin, Politecnico di Milano, PHI Lab, AFIT, EASA SC-VTOL, EUROCAE ED-324, ARP6983, Nithya 2025 SWM, QUIC-URB, TurbSim" />
+  <style>
+    @page {
+      size: A4;
+      margin: 12mm 13mm 14mm 13mm;
+      @bottom-left {
+        content: "PHI Lab · Technical Research Note (Preprint Teaser) · github.com/Sm-bello/PHI-FLOW";
+        font-family: "Segoe UI", system-ui, sans-serif;
+        font-size: 7.5pt;
+        color: #64748b;
+      }
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: "Segoe UI", system-ui, sans-serif;
+        font-size: 7.5pt;
+        color: #64748b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      color: #0f172a;
+      font-size: 8.45pt;
+      line-height: 1.36;
+      margin: 0;
+      background: #ffffff;
+    }
+    .cover-bar {
+      background: linear-gradient(125deg, #0b1224 0%, #10254a 60%, #0369a1 100%);
+      color: #f8fafc;
+      padding: 20px 24px 18px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+    .kicker {
+      font-size: 7.6pt;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    h1 {
+      font-size: 16.5pt;
+      line-height: 1.22;
+      margin: 0 0 8px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .subtitle {
+      font-size: 9.6pt;
+      color: #dbeafe;
+      margin: 0 0 12px;
+      font-weight: 400;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 8.1pt;
+      color: #e2e8f0;
+      border-top: 1px solid rgba(148, 163, 184, 0.35);
+      padding-top: 9px;
+    }
+    .meta-row strong { color: #ffffff; }
+    .meta-row a { color: #7dd3fc; text-decoration: none; }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0 12px;
+    }
+    .badge {
+      font-size: 7.2pt;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #f1f5f9;
+      color: #1e293b;
+      letter-spacing: 0.02em;
+    }
+    .badge.blue { background: #e0f2fe; border-color: #7dd3fc; color: #075985; }
+    .badge.amber { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+    .badge.green { background: #dcfce7; border-color: #86efac; color: #166534; }
+    .abstract-box {
+      background: #f8fafc;
+      border-left: 4px solid #0284c7;
+      padding: 10px 14px;
+      border-radius: 0 6px 6px 0;
+      margin: 10px 0 12px;
+    }
+    .abstract-box h2 {
+      margin: 0 0 4px;
+      font-size: 9pt;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #0369a1;
+      border: none;
+      padding: 0;
+    }
+    .keywords {
+      font-size: 7.7pt;
+      color: #334155;
+      margin-top: 6px;
+    }
+    h2 {
+      font-size: 11.4pt;
+      color: #0c4a6e;
+      border-bottom: 1.5px solid #cbd5e1;
+      padding-bottom: 3px;
+      margin: 14px 0 7px;
+      font-weight: 700;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 9.5pt;
+      color: #0f172a;
+      margin: 9px 0 4px;
+      font-weight: 700;
+      page-break-after: avoid;
+    }
+    p { margin: 0 0 6.5px; text-align: justify; }
+    ul, ol { margin: 3px 0 7px 18px; padding: 0; }
+    li { margin-bottom: 2.5px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 10px 0 12px;
+      page-break-inside: avoid;
+    }
+    .kpi {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-top: 3px solid #0284c7;
+      border-radius: 6px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .kpi.warn { border-top-color: #d97706; }
+    .kpi.ok { border-top-color: #16a34a; }
+    .kpi .num { font-size: 13pt; font-weight: 800; color: #0f172a; line-height: 1.15; }
+    .kpi .lbl { font-size: 7pt; color: #475569; margin-top: 3px; line-height: 1.25; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 7px 0 10px;
+      font-size: 7.75pt;
+      page-break-inside: avoid;
+    }
+    th {
+      background: #0f172a;
+      color: #f8fafc;
+      text-align: left;
+      padding: 5px 6px;
+      font-weight: 600;
+    }
+    td {
+      border-bottom: 1px solid #e2e8f0;
+      padding: 4.5px 6px;
+      vertical-align: top;
+    }
+    tr:nth-child(even) td { background: #f8fafc; }
+    tr.highlight td { background: #e0f2fe; font-weight: 600; }
+    .num-col { text-align: right; font-variant-numeric: tabular-nums; }
+    .fig {
+      margin: 8px 0 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 7px;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+    .fig img { width: 100%; height: auto; display: block; border-radius: 3px; }
+    .fig-cap {
+      font-size: 7.5pt;
+      color: #334155;
+      margin-top: 5px;
+      line-height: 1.35;
+    }
+    .callout {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-left: 4px solid #d97706;
+      padding: 7px 11px;
+      border-radius: 4px;
+      font-size: 8.1pt;
+      margin: 8px 0 10px;
+      page-break-inside: avoid;
+    }
+    .callout.blue {
+      background: #f0f9ff;
+      border-color: #7dd3fc;
+      border-left-color: #0284c7;
+    }
+    .arch-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 7.2pt;
+      line-height: 1.38;
+      padding: 10px 12px;
+      border-radius: 6px;
+      margin: 7px 0 10px;
+      white-space: pre;
+      page-break-inside: avoid;
+    }
+    .page-break { page-break-before: always; }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .ref-list {
+      font-size: 7.5pt;
+      line-height: 1.36;
+      color: #334155;
+      padding-left: 16px;
+    }
+    .ref-list li { margin-bottom: 3px; }
+    .cta-box {
+      background: #0b1224;
+      color: #f1f5f9;
+      padding: 12px 16px;
+      border-radius: 7px;
+      margin-top: 10px;
+      page-break-inside: avoid;
+    }
+    .cta-box h3 { color: #7dd3fc; margin: 0 0 4px; font-size: 9.8pt; }
+    .cta-box a { color: #7dd3fc; text-decoration: none; font-weight: 600; }
+    code {
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 8pt;
+      background: #f1f5f9;
+      padding: 1px 4px;
+      border-radius: 3px;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= PAGE 1 ================= -->
+  <div class="cover-bar">
+    <div class="kicker">PHI Lab Technical Research Note &middot; Preprint Teaser &middot; v0.2.0 &middot; Open Science Release</div>
+    <h1>PHI-FLOW: Physics-Informed Virtual Sensing and Fault-Aware Uncertainty Quantification for Safe Urban Air Mobility</h1>
+    <div class="subtitle">Bridging Sparse Urban Wind Observations, Open-Source CFD, and Calibrated Real-Time 3D Flow Reconstruction Under Sensor Faults and Unseen Geometries</div>
+    <div class="meta-row">
+      <div><strong>Author:</strong> Mohammed Bello Sani</div>
+      <div><strong>Lab:</strong> Physics Hybrid Integrity Lab (PHI Lab)</div>
+      <div><strong>Affiliation:</strong> Air Force Institute of Technology (AFIT), Kaduna, Nigeria</div>
+      <div><strong>Date:</strong> December 2026</div>
+      <div><strong>Code &amp; Data:</strong> <a href="https://github.com/Sm-bello/PHI-FLOW">github.com/Sm-bello/PHI-FLOW</a></div>
+      <div><strong>Profile:</strong> <a href="https://afit.academia.edu/mohammedbellosani">afit.academia.edu/mohammedbellosani</a></div>
+    </div>
+  </div>
+
+  <div class="badges">
+    <span class="badge blue">OPEN-SOURCE &middot; OPENFOAM v2406</span>
+    <span class="badge green">REPRODUCIBLE BENCHMARK &middot; 9/9 TESTS</span>
+    <span class="badge blue">FAULT-AWARE CONFORMAL UQ</span>
+    <span class="badge amber">RESEARCH PROTOTYPE &mdash; NOT CERTIFIED AVIONICS</span>
+  </div>
+
+  <div class="abstract-box">
+    <h2>Abstract</h2>
+    <p>
+      Low-altitude <strong>Urban Air Mobility (UAM)</strong> and electric vertical take-off and landing (<strong>eVTOL</strong>) aircraft operate inside the highly turbulent <strong>Urban Boundary Layer (UBL)</strong>, where building wakes, rooftop shear layers, recirculation cavities, and transient gusts pose acute operational hazards. Recent forward microscale wind models—most notably the WRF-coupled Stochastic Microscale Wind Model (<strong>SWM</strong>) introduced by Nithya, Monteleone, Quaranta, Liang, and Muscarello (<em>Drones</em>, 2025, 9, 863)—advance simulation-based flight testing and vertiport siting, yet explicitly highlight open gaps in <strong>rigorous uncertainty quantification (UQ)</strong>, <strong>open-source lateral/oblique wake fidelity</strong>, and <strong>real-time assimilation of sparse urban sensors</strong>.
+    </p>
+    <p>
+      This research note introduces <strong>PHI-FLOW (v0.2.0)</strong>, an open-source, simulation-first framework investigating a sharp scientific question: <em>can physics-constrained reconstruction operators generalize across unseen urban geometries and realistic sensor-fault patterns—with calibrated, real-time uncertainty bounds—well enough to support a traceable advisory safety argument for UAM?</em> We report two concrete Day-1 results: (1) an empirical demonstration of <strong>silent overconfidence under simultaneous stuck-at-zero and spike sensor faults</strong>—where thin-plate-spline RBF diverges to 17.2&nbsp;m/s wake RMSE while reporting <code>VALID</code> and plain Gappy&nbsp;POD drops to 32.9% nominal 95% coverage—resolved at <strong>10.2&nbsp;ms</strong> via <strong>Huber-IRLS modal innovation gating and split-conformal calibration</strong> (<strong>0.207&nbsp;m/s RMSE, 97.7% PICP@95, honest <code>DEGRADED</code> flag</strong>); and (2) a converged, low-cost <strong>OpenFOAM v2406</strong> <code>kOmegaSST</code> reference simulation (50,056 cells, 306 iterations, continuity error <code>3.2&times;10<sup>&minus;10</sup></code>) capturing a <code>&minus;1.05&nbsp;m/s</code> leeward recirculation cavity and quantifying a <code>1.13&ndash;1.30&nbsp;m/s</code> gap versus simplified analytical baselines.
+    </p>
+    <div class="keywords">
+      <strong>Keywords:</strong> Urban Air Mobility (UAM); eVTOL; physics-informed virtual sensing; 3D flow reconstruction; uncertainty quantification; conformal prediction; sensor fault tolerance; Huber-IRLS; Gappy POD; neural operators; data assimilation; OpenFOAM; vertiport microscale wind; digital twin; EASA SC-VTOL; EUROCAE ED-324 (ARP6983).
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi ok"><div class="num">8.5&times;</div><div class="lbl">Lower RMSE under stuck+spike faults<br/>(1.764 &rarr; 0.207 m/s)</div></div>
+    <div class="kpi ok"><div class="num">97.7%</div><div class="lbl">PICP@95 coverage recovered<br/>(from 32.9% overconfident)</div></div>
+    <div class="kpi"><div class="num">10.2 ms</div><div class="lbl">CPU reconstruction latency<br/>(76&times; faster than GP)</div></div>
+    <div class="kpi warn"><div class="num">&minus;1.05 m/s</div><div class="lbl">Reversed wake resolved by OpenFOAM v2406<br/>(50,056 cells, 306 iters)</div></div>
+  </div>
+
+  <h2>1. Research Motivation &amp; Positioning Alongside Recent Polimi/RMIT Advances</h2>
+  <p>
+    As emphasized by EASA&rsquo;s <em>Means of Compliance with SC-VTOL</em> and recent UAM microscale weather literature, the absence of dense urban flight operational data makes simulation-first frameworks essential for characterizing atmospheric disturbance levels around vertiports. However, forward wind modeling alone cannot close the operational loop when an aircraft flies into a dynamic urban canyon instrumented with only a handful of noisy, intermittent sensors.
+  </p>
+  <p>
+    PHI-FLOW is intentionally complementary to—and designed to build directly beyond—the <strong>Stochastic Microscale Wind Model (SWM)</strong> developed by Nithya, Monteleone, Quaranta, Liang, and Muscarello (<em>Drones</em>, 2025, 9, 863, Politecnico di Milano &amp; RMIT University). Table&nbsp;1 maps the explicit limitations reported in that study directly onto PHI-FLOW&rsquo;s research agenda.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:20%;">Dimension</th>
+        <th style="width:39%;">SWM Forward Benchmark (Nithya et al., <em>Drones</em> 2025)</th>
+        <th style="width:41%;">PHI-FLOW Complementary Contribution</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Solver &amp; Licensing</strong></td>
+        <td><code>QUIC-URB</code> (LANL license required) + <code>TurbSim</code>; QES-Winds noted as limited for stacked geometries.</td>
+        <td><strong>100% open-source OpenFOAM v2406</strong> (<code>kOmegaSST</code>, Richards&ndash;Hoxey ABL) with parametric watertight STL &amp; SDF generation.</td>
+      </tr>
+      <tr>
+        <td><strong>Wake Physics</strong></td>
+        <td>Captures vertical mean trends; reports &gt;30% lateral MRE (up to 3&nbsp;m/s RMSE), weak oblique (240&deg;) recirculation &amp; excess symmetry.</td>
+        <td>Solves full incompressible RANS momentum (and IDDES/LES on HPC later); resolves asymmetric &amp; reversed leeward cavities (<code>&minus;1.05&nbsp;m/s</code>).</td>
+      </tr>
+      <tr>
+        <td><strong>Sensing &amp; Latency</strong></td>
+        <td>Forward-only simulation: ~70&ndash;550&nbsp;s (QUIC) + ~1.5&nbsp;h (TurbSim); ~6&nbsp;h coupled WRF&ndash;SWM. No live sensor assimilation.</td>
+        <td><strong>Inverse virtual sensing</strong> fusing sparse, noisy, faulty probes into reconstructed 3D fields in <strong>~10&nbsp;ms</strong> (CPU-first).</td>
+      </tr>
+      <tr>
+        <td><strong>Uncertainty (UQ)</strong></td>
+        <td>Explicitly listed as required future work (Sec.&nbsp;5, p.&nbsp;24: bounding variability &amp; vehicle-stability impact).</td>
+        <td><strong>First-class UQ:</strong> spatial <code>&sigma;</code>, split-conformal calibration, innovation gating, and fail-safe <code>VALID / DEGRADED / ABSTAIN</code> flags.</td>
+      </tr>
+      <tr>
+        <td><strong>ML Readiness</strong></td>
+        <td>Cautions that ML integration should wait until wind-field fidelity and reliability bounds are established (p.&nbsp;23).</td>
+        <td><strong>Strict V&amp;V gate:</strong> transparent baselines &amp; fault audits first; physics-constrained neural operators + latent EnKF second.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout blue">
+    <strong>Central Thesis Question:</strong> <em>Can a physics-constrained reconstruction operator generalize across unseen urban geometries and realistic sensor-fault patterns—with calibrated, real-time uncertainty bounds—well enough to support a traceable advisory safety argument for UAM operations?</em>
+  </div>
+
+  <!-- ================= PAGE 2 ================= -->
+  <h2>2. System Architecture &amp; Six Frozen Data Contracts</h2>
+  <p>
+    PHI-FLOW follows a strict separation of concerns: <strong>scientific core first, engineering platform second, visualization third</strong>. Every module shares one local right-handed <strong>ENU</strong> coordinate frame (SI meters, seconds, m/s, Pa), preserving the rigid transform to WGS84 strictly at the geospatial visualization boundary (e.g., future CesiumJS 3D Tiles). Full provenance is persisted with every dataset, sensor stream, reconstruction, and validation report.
+  </p>
+
+  <div class="arch-box">LAYER 1: phi-flow-core  (Headless Python + OpenFOAM v2406 + NPZ/HDF5/CSV Provenance)
+  [Parametric Geom / SDF / STL] --&gt; [OpenFOAM RANS/IDDES/LES | Public WT/LES Benchmarks]
+                                                    |
+                                                    v
+                              [Virtual Sensors: Practical / QR-Pivoting + Faults]
+                                                    |
+                                                    v
+                 [Reconstruction: IDW | RBF | GP | Gappy POD | Fault-Aware Huber-IRLS + Conformal]
+                                                    |
+                        [First-Class Outputs: u_hat, sigma_hat, div(u), VALID/DEGRADED/ABSTAIN]
+                                                    |
+                                                    v
+LAYER 2: phi-flow-api   (REST Contract: /v1/cases, /v1/reconstruct, /v1/exposure/trajectory)
+                                                    |
+                 +----------------------------------+----------------------------------+
+                 v                                                                     v
+LAYER 3A: Interactive Digital Twin Console                      LAYER 3B: External Integrations
+  (Precomputed Ref + Live Sparse Reconstruction)                  (CesiumJS, ROS2/JSBSim, Setuav Plugin)</div>
+
+  <table>
+    <thead>
+      <tr><th style="width:24%;">Contract (Arch Spec v1.0)</th><th style="width:76%;">Enforced Schema &amp; Scientific Guarantee</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>1. Coordinate &amp; Time</strong></td><td>Right-handed local ENU (<code>m</code>, <code>s</code>), explicit altitude datum (<code>AGL</code>/<code>MSL</code>), ISO epoch, sub-mm ECEF <code>enu_to_wgs84</code> round-trip.</td></tr>
+      <tr><td><strong>2. Flow Field</strong></td><td>Monotonic 3D grid <code>(x,y,z)</code>, velocity <code>(u,v,w)</code>, optional <code>p</code>, <code>solid_mask</code>, exact <code>sdf</code>, explicit <code>source_type</code> enum &amp; provenance.</td></tr>
+      <tr><td><strong>3. Sensor &amp; Faults</strong></td><td>Positions, sensor types, sampling rate, <code>is_synthetic</code> flag, noise model, per-sensor health (<code>OK/DROPOUT/STUCK/SPIKE</code>).</td></tr>
+      <tr><td><strong>4. Reconstruction</strong></td><td>Returns <code>(u_hat, v_hat, w_hat, sigma_u/v/w)</code>, normalized continuity residual, wall penetration (<code>= 0.0 m/s</code>), <code>ValidityFlag</code>, latency (ms).</td></tr>
+      <tr><td><strong>5. Validation</strong></td><td>Strictly withheld fluid nodes only (excluding active probes); wake/shear/freestream RMSE, <code>PICP@90/95</code>, <code>MPIW</code>, Gaussian NLL, Spearman &rho;.</td></tr>
+      <tr><td><strong>6. API &amp; Exposure</strong></td><td>Honest separation of precomputed reference fields vs. live sparse reconstruction latency; conservative <code>p95 = V_rel + 1.645 &sigma;</code> hazard flags.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3. Preliminary Result A: Exposing &amp; Fixing Silent Overconfidence Under Sensor Faults</h2>
+  <p>
+    Before deploying neural operators on costly HPC runs, PHI-FLOW tests reconstruction reliability under realistic sensor corruption on a held-out canonical isolated-building test case (<code>u<sub>ref</sub>=8.0&nbsp;m/s</code>, <code>0&deg;</code>, localized <code>+1.5&nbsp;m/s</code> gust; <strong>excluded</strong> from the 16-snapshot POD training library). All metrics below are computed strictly on withheld fluid grid points.
+  </p>
+
+  <div class="callout">
+    <strong>Evidence Label:</strong> Table&nbsp;2 and Figure&nbsp;1 evaluate <code>SYNTHETIC_ANALYTICAL_BASELINE</code> reference fields to verify the sensor-fault pipeline, UQ calibration, and runtime invariants. They are <strong>not</strong> presented as wind-tunnel validation or aviation certification evidence.
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Method</th>
+        <th>Fault Scenario</th>
+        <th class="num-col">Used/Tot</th>
+        <th class="num-col">RMSE (m/s)</th>
+        <th class="num-col">NRMSE</th>
+        <th class="num-col">Wake RMSE</th>
+        <th class="num-col">Div Res</th>
+        <th class="num-col">PICP@95</th>
+        <th class="num-col">NLL</th>
+        <th class="num-col">Latency (ms)</th>
+        <th>Validity</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>idw</code></td><td><code>noisy</code></td><td class="num-col">16/16</td><td class="num-col">2.026</td><td class="num-col">0.208</td><td class="num-col">3.076</td><td class="num-col">0.191</td><td class="num-col">0.896</td><td class="num-col">1.290</td><td class="num-col">36.10</td><td><code>VALID</code></td></tr>
+      <tr><td><code>rbf</code></td><td><code>noisy</code></td><td class="num-col">16/16</td><td class="num-col">2.197</td><td class="num-col">0.226</td><td class="num-col">2.402</td><td class="num-col">0.406</td><td class="num-col">0.832</td><td class="num-col">1.753</td><td class="num-col">14.49</td><td><code>VALID</code></td></tr>
+      <tr><td><code>gp</code></td><td><code>noisy</code></td><td class="num-col">16/16</td><td class="num-col">2.258</td><td class="num-col">0.232</td><td class="num-col">3.474</td><td class="num-col">0.082</td><td class="num-col">0.958</td><td class="num-col">0.619</td><td class="num-col">513.68</td><td><code>VALID</code></td></tr>
+      <tr><td><code>gappy_pod</code></td><td><code>noisy</code></td><td class="num-col">16/16</td><td class="num-col">0.138</td><td class="num-col">0.014</td><td class="num-col">0.223</td><td class="num-col">0.346</td><td class="num-col">0.966</td><td class="num-col">&minus;1.558</td><td class="num-col">8.08</td><td><code>VALID</code></td></tr>
+      <tr><td><code>rbf</code></td><td><code>stuck_spike</code></td><td class="num-col">16/16</td><td class="num-col">13.029</td><td class="num-col">1.341</td><td class="num-col">17.222</td><td class="num-col">3.722</td><td class="num-col">0.635</td><td class="num-col">10.611</td><td class="num-col">14.54</td><td><code>VALID</code> &#9888;</td></tr>
+      <tr><td><code>gp</code></td><td><code>stuck_spike</code></td><td class="num-col">16/16</td><td class="num-col">5.524</td><td class="num-col">0.568</td><td class="num-col">6.207</td><td class="num-col">2.110</td><td class="num-col">0.956</td><td class="num-col">3.190</td><td class="num-col">778.05</td><td><code>ABSTAIN</code></td></tr>
+      <tr><td><code>gappy_pod</code></td><td><code>stuck_spike</code></td><td class="num-col">16/16</td><td class="num-col">1.764</td><td class="num-col">0.181</td><td class="num-col">2.727</td><td class="num-col">0.981</td><td class="num-col">0.329</td><td class="num-col">28.206</td><td class="num-col">12.35</td><td><code>VALID</code> &#9888;</td></tr>
+      <tr><td><code>gappy_pod_robust</code></td><td><code>stuck_spike</code></td><td class="num-col">14/16</td><td class="num-col">1.244</td><td class="num-col">0.128</td><td class="num-col">1.100</td><td class="num-col">0.390</td><td class="num-col">0.392</td><td class="num-col">27.211</td><td class="num-col">18.66</td><td><code>VALID</code> &#9888;</td></tr>
+      <tr class="highlight"><td><code>gappy_pod_fault_aware</code></td><td><code>stuck_spike</code></td><td class="num-col">11/16</td><td class="num-col">0.207</td><td class="num-col">0.021</td><td class="num-col">0.275</td><td class="num-col">0.351</td><td class="num-col">0.977</td><td class="num-col">&minus;1.165</td><td class="num-col">10.20</td><td><code>DEGRADED</code></td></tr>
+    </tbody>
+  </table>
+
+  <div class="fig">
+    <img src="../results/foundation_benchmark/benchmark_summary.png" alt="PHI-FLOW Foundation Benchmark Summary" />
+    <div class="fig-cap">
+      <strong>Figure 1.</strong> PHI-FLOW v0.2.0 Foundation Benchmark (<code>SYNTHETIC_ANALYTICAL_BASELINE</code>, horizontal slice <em>z</em> = 9.0 m, <em>N</em> = 16 rooftop/perimeter virtual sensors). Top: reference speed, Gappy&nbsp;POD reconstruction, and vector error. Bottom: predicted spatial uncertainty <em>&sigma;</em> peaking inside the leeward wake, sensor-count NRMSE curve, and fault robustness showing <code>gappy_pod_fault_aware</code> resisting simultaneous stuck-at-zero and spike faults where RBF explodes and plain POD becomes overconfident.
+    </div>
+  </div>
+
+  <!-- ================= PAGE 3 ================= -->
+  <h2>4. Preliminary Result B: OpenFOAM v2406 Canonical Wake Verification</h2>
+  <p>
+    To anchor PHI-FLOW on first-principles Navier&ndash;Stokes physics using strictly open-source software on modest CPU hardware (single core, <code>nice -n 19</code>, ~0.7% RAM), we built and executed a canonical AIJ-style 1:1:2 isolated-building steady-RANS case (<code>W = 10 m</code>, <code>D = 10 m</code>, <code>H = 20 m</code>) in <strong>OpenFOAM v2406</strong> (<code>simpleFoam</code>, <code>kOmegaSST</code>, Richards&ndash;Hoxey neutral ABL inlet with <code>U<sub>ref</sub> = 8.0 m/s</code> at <code>Z<sub>ref</sub> = 20 m</code>, <code>z<sub>0</sub> = 0.5 m</code>, displacement height <code>d = 0.0</code>, and rough-ground <code>nutkRoughWallFunction</code> with <code>K<sub>s</sub> = 10.0 m</code>, <code>C<sub>s</sub> = 0.5</code> following Blocken et&nbsp;al., 2007).
+  </p>
+
+  <div class="two-col">
+    <ul>
+      <li><strong>Mesh &amp; Convergence:</strong> <code>blockMesh</code> + <code>surfaceFeatureExtract</code> + <code>snappyHexMesh</code> produced <strong>50,056 cells (<code>Mesh OK.</code>)</strong>. <code>simpleFoam</code> converged cleanly in <strong>306 iterations</strong> (312&nbsp;s wall-clock).</li>
+      <li><strong>Final Residuals &amp; Continuity:</strong> <code>U<sub>x</sub> = 7.5&times;10<sup>&minus;7</sup></code>, <code>p = 3.9&times;10<sup>&minus;5</sup></code>, <code>k = 9.2&times;10<sup>&minus;5</sup></code>, <code>&omega; = 1.1&times;10<sup>&minus;6</sup></code>, global continuity error <code>3.21&times;10<sup>&minus;10</sup></code>.</li>
+    </ul>
+    <ul>
+      <li><strong>Resolved Flow Physics:</strong> Authentic leeward recirculation bubble (<code>x &isin; [5, 24] m</code>) with reversed flow reaching <strong><code>U<sub>x</sub> = &minus;1.046 m/s</code></strong> on centerline and <strong><code>&minus;1.042 m/s</code> at <code>z = 2.0 m</code></strong>, plus a sharp roof-level shear layer across <code>H = 20 m</code>.</li>
+      <li><strong>Honest Analytical-to-RANS Gap:</strong> Comparing against our simplified analytical baseline yields <strong>1.125&nbsp;m/s</strong> centerline RMSE and <strong>1.296&nbsp;m/s</strong> vertical RMSE—explicitly showing why surrogate training must use real CFD and wind-tunnel truth.</li>
+    </ul>
+  </div>
+
+  <div class="fig">
+    <img src="../results/openfoam_isolated_building/openfoam_vs_baseline.png" alt="OpenFOAM v2406 vs Analytical Baseline" />
+    <div class="fig-cap">
+      <strong>Figure 2.</strong> Converged OpenFOAM v2406 <code>kOmegaSST</code> profiles (50,056 cells, iteration 306) extracted via <code>sampleDict</code> compared directly against the simplified analytical baseline. Left: streamwise centerline <em>U<sub>x</sub></em> at <em>y</em> = 0, <em>z</em> = 10&nbsp;m showing the true reversed-flow cavity downstream of <em>x</em> = 5&nbsp;m. Right: vertical profile at <em>x</em> = 20&nbsp;m capturing the leeward reverse-flow bubble below <em>z</em> = 14&nbsp;m and sharp rooftop shear layer at <em>H</em> = 20&nbsp;m.
+    </div>
+  </div>
+
+  <h2>5. Interactive Digital Twin Console &amp; Three-Year Research Roadmap</h2>
+  <p>
+    PHI-FLOW ships a zero-dependency HTTP service (<code>python -m phi_flow.api</code>) and dark-mode digital-twin console (<code>web/index.html</code>) enabling interactive sensor fault cycling (<code>OK &rarr; DROPOUT &rarr; STUCK &rarr; SPIKE</code>), live model switching, and approach-corridor kinematic exposure queries with conservative <code>p95</code> bounds. Verified end-to-end against 4 injected faults (<code>flagged=4/4</code>, <code>DEGRADED</code>, <code>RMSE=0.158&nbsp;m/s</code>, <code>PICP@95=98.3%</code>, <code>wall_penetration=0.0</code>, <code>43.6&nbsp;ms</code> HTTP round-trip). The console explicitly displays: <em>&ldquo;Precomputed Reference + Live Sparse Reconstruction (NOT live CFD).&rdquo;</em>
+  </p>
+
+  <table>
+    <thead>
+      <tr><th style="width:12%;">Phase</th><th style="width:43%;">Primary Scientific Objective</th><th style="width:27%;">Target Validation &amp; Compute</th><th style="width:18%;">Kill-Criterion</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Year 1</strong><br/><em>Core V&amp;V</em></td>
+        <td>Physics-constraint ablation (<code>&nabla;&middot;u=0</code>, wall BCs, momentum residual) &amp; QR-optimal vs. deployable rooftop sensor observability in canonical canyons.</td>
+        <td>OpenFOAM RANS vs. <strong>AIJ</strong>, <strong>CEDVAL</strong>, <strong>COST&nbsp;732 / MUST</strong> &amp; open 64-building LES (Xie et&nbsp;al., 2019). <em>Laptop + open data ($0).</em></td>
+        <td>Drop standalone PINNs if they fail to beat regularized ROM + projection by &ge;10% RMSE.</td>
+      </tr>
+      <tr>
+        <td><strong>Year 2</strong><br/><em>Generalize</em></td>
+        <td>SDF-conditioned Neural Operators (FNO/DeepONet/GNN) + latent EnKF for unseen urban layouts &amp; oblique winds; fault-aware conformal UQ at edge latency.</td>
+        <td>Leave-One-Geometry-Out (LOGO), Leave-One-Wind-Sector-Out (LOWSO), cross-fidelity RANS&rarr;IDDES/WMLES. <em>Institutional HPC + ONNX/TensorRT.</em></td>
+        <td>Pivot to few-shot test-time adaptation if zero-shot OOD NRMSE exceeds 30%.</td>
+      </tr>
+      <tr>
+        <td><strong>Year 3</strong><br/><em>Safety Case</em></td>
+        <td>Hazard lead-time gain vs. single-mast baselines; fixed-wing then lift+cruise eVTOL kinematic/sectional exposure; <strong>ED-324 (ARP6983)</strong> GSN assurance case.</td>
+        <td>6-DOF flight-sim gust exposure, wind-tunnel/UAS blind transfer, p99.9 latency audit (&lt;250&nbsp;ms). <em>Advisory tier only (no inner-loop cert claim).</em></td>
+        <td>Downgrade claims strictly to decision-support feasibility if Sim2Real gap exceeds bounds.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>6. Aviation Safety &amp; Certification Boundaries</h2>
+  <p>
+    PHI-FLOW strictly distinguishes an <strong>experimental research demonstrator</strong> from a certified aviation system. Reconstructed flow fields are investigated for <strong>advisory decision support</strong> (pre-flight corridor screening, vertiport micro-weather situational awareness, conservative envelope tightening, and <code>ABSTAIN</code> fail-safe reversion). They are <strong>not</strong> approved for flight-critical inner-loop control, operational flight planning, or regulatory compliance without independent validation, formal hazard assessment, and approval under frameworks such as <strong>EASA SC-VTOL-01</strong>, <strong>RTCA DO-178C / DO-254</strong>, and <strong>EUROCAE ED-324 / SAE ARP6983</strong>.
+  </p>
+
+  <h2>7. Selected References</h2>
+  <ol class="ref-list">
+    <li><strong>Nithya, D. S., Monteleone, F., Quaranta, G., Liang, M., &amp; Muscarello, V. (2025).</strong> Development and Validation of a Custom Stochastic Microscale Wind Model for Urban Air Mobility Applications. <em>Drones</em>, 9(12), 863. https://doi.org/10.3390/drones9120863</li>
+    <li><strong>Blocken, B. (2015).</strong> Computational Fluid Dynamics for urban physics: Importance, scales, possibilities, limitations and ten tips and tricks. <em>Building and Environment</em>, 91, 219&ndash;245.</li>
+    <li><strong>Franke, J., Hellsten, A., Schl&uuml;nzen, H., &amp; Carissimo, B. (2007).</strong> <em>Best Practice Guideline for the CFD Simulation of Flows in the Urban Environment</em> (COST Action 732).</li>
+    <li><strong>Tominaga, Y., Mochida, A., Yoshie, R., et al. (2008).</strong> AIJ guidelines for practical applications of CFD to pedestrian wind environment around buildings. <em>J. Wind Eng. Ind. Aerodyn.</em>, 96(10&ndash;11), 1749&ndash;1761.</li>
+    <li><strong>Xie, Z.-T., Coceal, O., &amp; Castro, I. P. (2019).</strong> Dataset for Large-Eddy Simulation of Flows over Random Urban-Like Obstacles. University of Southampton Repository.</li>
+    <li><strong>Everson, R., &amp; Sirovich, L. (1995).</strong> Karhunen&ndash;Lo&egrave;ve procedure for gappy data. <em>J. Opt. Soc. Am. A</em>, 12(8), 1657&ndash;1664.</li>
+    <li><strong>Manohar, K., Brunton, B. W., Kutz, J. N., &amp; Brunton, S. L. (2018).</strong> Data-driven sparse sensor placement for reconstruction. <em>IEEE Control Systems Magazine</em>, 38(3), 63&ndash;86.</li>
+    <li><strong>Williams, J. P., Zahn, O., &amp; Kutz, J. N. (2024).</strong> Sensing with shallow recurrent decoder networks (SHRED). <em>Proc. R. Soc. A</em>.</li>
+    <li><strong>Raissi, M., Perdikaris, P., &amp; Karniadakis, G. E. (2019).</strong> Physics-informed neural networks. <em>J. Comput. Phys.</em>, 378, 686&ndash;707.</li>
+    <li><strong>Li, Z., et al. (2021, 2024).</strong> Fourier Neural Operator (<em>ICLR</em>); Physics-Informed Neural Operator (<em>ACM/JMS J. Data Sci.</em>).</li>
+    <li><strong>Lu, L., Jin, P., Pang, G., Zhang, Z., &amp; Karniadakis, G. E. (2021).</strong> Learning nonlinear operators via DeepONet. <em>Nature Machine Intelligence</em>, 3, 218&ndash;229.</li>
+    <li><strong>Evensen, G. (2003).</strong> The Ensemble Kalman Filter: Theoretical formulation and practical implementation. <em>Ocean Dynamics</em>, 53, 343&ndash;367.</li>
+    <li><strong>Angelopoulos, A. N., &amp; Bates, S. (2023).</strong> <em>Conformal Prediction: A Gentle Introduction</em>. Foundations and Trends in Machine Learning.</li>
+    <li><strong>EASA (2023&ndash;2024) &amp; EUROCAE/SAE.</strong> <em>MOC SC-VTOL Issue 2</em>; <em>AI Roadmap 2.0</em>; <em>EUROCAE ED-324 / SAE ARP6983</em> (Process Standard for Aeronautical Products Implementing AI).</li>
+  </ol>
+
+  <div class="cta-box">
+    <h3>Open Collaboration &amp; Reproducibility</h3>
+    <p style="margin:0;color:#e2e8f0;font-size:8.2pt;text-align:left;">
+      PHI Lab welcomes collaboration across urban wind-tunnel validation datasets, multi-fidelity CFD/LES cases, neural-operator architectures, sensor fault modeling, and UAM flight-dynamics/safety assurance.<br/>
+      <strong>Repository &amp; Reproducible Benchmarks:</strong> <a href="https://github.com/Sm-bello/PHI-FLOW">https://github.com/Sm-bello/PHI-FLOW</a> &nbsp;&middot;&nbsp;
+      <strong>Lab Profile:</strong> <a href="https://smbello.vercel.app">https://smbello.vercel.app</a> &nbsp;&middot;&nbsp;
+      <strong>Academia.edu:</strong> <a href="https://afit.academia.edu/mohammedbellosani">https://afit.academia.edu/mohammedbellosani</a><br/>
+      <em>Cite as:</em> Sani, M. B. (2026). <em>PHI-FLOW: Physics-Informed Virtual Sensing and Fault-Aware Uncertainty Quantification for Safe Urban Air Mobility (v0.2.0)</em>. Physics Hybrid Integrity Lab (PHI Lab).
+    </p>
+  </div>
+
+</body>
+</html>
