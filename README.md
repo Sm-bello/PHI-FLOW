@@ -8,6 +8,9 @@
   <img src="https://img.shields.io/badge/Organization-PHI%20Lab-111111" alt="PHI Lab">
 </p>
 
+<img width="812" height="628" alt="Screenshot 2026-12-26 105229" src="https://github.com/user-attachments/assets/e96a4101-a160-4745-8731-d1a02ff9c476" />
+
+
 **PHI-FLOW** is a research framework for reconstructing three-dimensional urban airflow fields from sparse measurements and physics-based simulations, with a long-term application to safe **Urban Air Mobility (UAM)** and electric vertical take-off and landing (**eVTOL**) operations.
 
 The project investigates how computational fluid dynamics (CFD), virtual sensing, reduced-order modelling, data assimilation, and physics-informed machine learning can be combined to estimate flow conditions in complex urban environments.
