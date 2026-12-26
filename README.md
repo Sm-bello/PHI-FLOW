@@ -317,7 +317,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 15. About PHI Lab
 
-**PHI Lab — Physics Hybrid Integrity Lab** is an engineering research organisation working at the intersection of physics-based modelling, intelligent systems, simulation, and deployment-oriented engineering.
+**PHI Lab — Physics Hybrid Integrity Lab** is an engineering research organisation working at the intersection of physics-based modelling, intelligent systems, simulation, and deployment-oriented engineering, pioneering Digital Intelligent Maintenance for Aircraft Systems in Africa.
 
 The lab's research approach emphasises component- and problem-specific architectures, validation on appropriate engineering testbeds, and transparent evidence of technical readiness.
 
