@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this repository in academic work, please cite the specific release and identify the access date."
+title: "PHI-FLOW: Physics-Informed Urban Flow Reconstruction and Virtual Sensing"
+type: software
+authors:
+  - family-names: "Sani"
+    given-names: "Mohammed Bello"
+    affiliation: "Physics Hybrid Integrity Lab (PHI Lab)"
+repository-code: "https://github.com/Sm-bello/PHI-FLOW"
+url: "https://github.com/Sm-bello/PHI-FLOW"
+abstract: "A simulation-first research framework for three-dimensional urban airflow reconstruction from sparse observations using physics-based flow models and virtual sensing."
+keywords:
+  - urban air mobility
+  - eVTOL
+  - computational fluid dynamics
+  - virtual sensing
+  - flow reconstruction
+  - physics-informed machine learning

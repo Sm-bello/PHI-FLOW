@@ -1,239 +1,333 @@
 # PHI-FLOW
-### Physics-Informed Urban Aerodynamic Reconstruction and Virtual Sensing
+### Physics-Informed Urban Flow Reconstruction and Virtual Sensing for Safe Urban Air Mobility
 
-**An engineering research initiative by Physics Hybrid Integrity Lab (PHI Lab).**
+<p align="left">
+  <img src="https://img.shields.io/badge/Research-Active%20Development-blue" alt="Research status">
+  <img src="https://img.shields.io/badge/Approach-Physics--First-orange" alt="Physics first">
+  <img src="https://img.shields.io/badge/Validation-Simulation--First-lightgrey" alt="Simulation first">
+  <img src="https://img.shields.io/badge/Organization-PHI%20Lab-111111" alt="PHI Lab">
+</p>
 
-[![Research](https://img.shields.io/badge/Research-Urban%20Air%20Mobility-blue)]()
-[![Domain](https://img.shields.io/badge/Domain-Aerospace%20Engineering-0A66C2)]()
-[![Approach](https://img.shields.io/badge/Approach-Physics--Informed-success)]()
-[![Status](https://img.shields.io/badge/Status-Research%20%26%20Development-orange)]()
+**PHI-FLOW** is a research framework for reconstructing three-dimensional urban airflow fields from sparse measurements and physics-based simulations, with a long-term application to safe **Urban Air Mobility (UAM)** and electric vertical take-off and landing (**eVTOL**) operations.
+
+The project investigates how computational fluid dynamics (CFD), virtual sensing, reduced-order modelling, data assimilation, and physics-informed machine learning can be combined to estimate flow conditions in complex urban environments.
+
+The central research challenge is to infer a spatially and temporally varying flow field from limited observations while preserving physical consistency and communicating uncertainty.
+
+> **Research status:** This repository is a simulation-first research framework under development. It does not provide a certified flight-safety system, operational wind-warning service, or validated real-time urban airflow product.
 
 ---
 
-## 1. Overview
+## 1. Research motivation
 
-PHI-FLOW is a simulation-first aerospace research initiative investigating physics-informed virtual sensing and three-dimensional airflow reconstruction for safe Urban Air Mobility (UAM) operations.
+Urban environments create complex atmospheric flow patterns. Buildings, street canyons, roof geometry, terrain, and atmospheric conditions can produce local accelerations, recirculation regions, turbulence, and rapidly changing wind conditions.
 
-As electric vertical take-off and landing (eVTOL) aircraft become increasingly relevant to future urban transportation, understanding the aerodynamic environment surrounding these vehicles becomes a critical engineering challenge.
+These effects are relevant to low-altitude aviation, including UAM and eVTOL concepts. Yet a practical sensing network cannot measure the complete flow field at every location and instant.
 
-Buildings, urban canyons, atmospheric turbulence, wind shear and transient gusts can produce highly variable airflow conditions.
+This motivates a virtual-sensing problem: use a limited set of observations, together with a physics-based representation of the environment, to estimate flow conditions at uninstrumented locations.
 
-Conventional physical sensing systems provide observations at discrete locations. However, safe aerodynamic decision-making may require a broader understanding of the surrounding flow field.
+A useful research system must address more than prediction accuracy. It must also examine:
 
-PHI-FLOW investigates how computational fluid dynamics, sparse sensor observations, physical constraints and intelligent reconstruction algorithms can be combined to estimate unobserved aerodynamic conditions.
+- Physical consistency with conservation laws and boundary conditions.
+- Sparse sensor placement and measurement quality.
+- Urban geometry and atmospheric boundary conditions.
+- Temporal variation and transient flow behaviour.
+- Uncertainty in reconstructed flow fields.
+- Generalisation to geometries and conditions not used for model fitting.
+- Computational cost and the feasibility of timely updates.
 
-The objective is to develop an intelligent aerodynamic environment digital twin capable of reconstructing, visualizing and quantifying uncertainty in urban airflow fields.
+## 2. Primary research question
 
-## 2. Scientific Motivation
+**Can sparse urban wind measurements, combined with physics-based flow models, support reliable three-dimensional reconstruction of local airflow in built environments, and how should reconstruction uncertainty be represented for UAM research applications?**
 
-Urban environments introduce complex aerodynamic conditions.
+The project will first establish CFD and interpolation baselines. Machine-learning methods will be introduced only after the data, governing physics, and baseline limitations are understood.
 
-Aircraft operating around buildings may encounter:
+## 3. Objectives
 
-- Localized wind acceleration.
-- Flow separation.
-- Atmospheric turbulence.
-- Wind shear.
-- Recirculation regions.
-- Transient gusts.
-- Building-induced vortical structures.
-- Rotor-wake interactions.
+1. Build parameterised representations of selected urban geometries.
+2. Define atmospheric inflow, surface, and boundary conditions for controlled CFD cases.
+3. Generate and verify baseline urban flow simulations.
+4. Create virtual sensor locations and sample simulated flow fields at those locations.
+5. Reconstruct the flow field from sparse observations using transparent baseline methods.
+6. Compare reduced-order, data-assimilation, and physics-informed approaches.
+7. Quantify uncertainty and identify conditions where reconstruction is unreliable.
+8. Evaluate computational cost and the potential for future real-time deployment.
+9. Define a validation pathway using independent CFD cases, wind-tunnel data, or field measurements where available.
 
-Measuring the complete three-dimensional atmospheric environment using physical sensors alone is impractical.
+## 4. Scope and safety boundaries
 
-Virtual sensing offers a complementary approach: estimate unmeasured aerodynamic quantities from available observations and governing physical relationships.
+### Included
 
-PHI-FLOW investigates this problem through computational aerodynamics and physics-informed intelligence.
+- Idealised and documented urban geometries.
+- Atmospheric boundary-layer modelling.
+- CFD-based flow-field generation.
+- Sparse virtual sensor sampling.
+- Interpolation and reduced-order reconstruction baselines.
+- Data assimilation and physics-informed learning research.
+- Uncertainty quantification.
+- Offline evaluation of reconstruction performance.
+- Research-oriented visualisation and digital-twin architecture.
 
-## 3. Research Objectives
+### Not claimed
 
-The project is organized around seven objectives:
+- Certified UAM route planning or flight guidance.
+- Operational collision avoidance or aircraft control.
+- Guaranteed detection of hazardous gusts or turbulence.
+- Validated performance in every city or weather condition.
+- Real-time safety assurance based only on simulation.
+- Replacement of onboard aircraft sensors, approved procedures, or air traffic services.
 
-1. Develop computational representations of urban atmospheric environments.
-2. Simulate three-dimensional urban airflow using CFD.
-3. Generate virtual sensor observations from validated reference simulations.
-4. Reconstruct unobserved velocity and pressure fields from sparse measurements.
-5. Investigate physics-informed machine learning and reduced-order reconstruction.
-6. Quantify reconstruction uncertainty and robustness to sensor failures.
-7. Integrate the resulting models into an aerodynamic digital twin for UAM research.
+Any future safety-related use would require independent validation, hazard analysis, regulatory engagement, and appropriately qualified engineering.
 
-## 4. Computational Architecture
-
-The proposed engineering architecture follows this pipeline:
+## 5. System architecture
 
 ```text
-URBAN GEOMETRY GENERATION
-           |
-           v
-ATMOSPHERIC BOUNDARY CONDITIONS
-           |
-           v
-CFD FLOW SIMULATION
-           |
-           v
-REFERENCE FLOW-FIELD DATASET
-           |
-           v
-VIRTUAL SENSOR GENERATION
-           |
-           v
-SPARSE MEASUREMENT INGESTION
-           |
-           v
-PHYSICS-INFORMED RECONSTRUCTION
-           |
-           v
-UNCERTAINTY QUANTIFICATION
-           |
-           v
-3D AERODYNAMIC DIGITAL TWIN
-           |
-           v
-UAM OPERATIONAL SAFETY RESEARCH
+Urban geometry and terrain
+             |
+             v
+ Atmospheric boundary conditions
+             |
+             v
+       Baseline urban CFD
+             |
+             v
+   Reference 3D flow-field data
+             |
+             +----------------------+
+             |                      |
+             v                      v
+   Virtual sensor sampling    Reference evaluation
+             |
+             v
+     Sparse observations
+             |
+             v
+ Baseline reconstruction methods
+             |
+             v
+ Reduced-order / data assimilation
+             |
+             v
+ Physics-informed ML (optional)
+             |
+             v
+ Uncertainty and error assessment
+             |
+             v
+ Visualisation and research digital twin
 ```
 
-## 5. Proposed Technology Stack
+The reference flow field is used for controlled evaluation in simulation. It must not be confused with independent real-world ground truth.
 
-| Engineering function | Candidate technologies |
-|---|---|
-| CFD simulation | OpenFOAM, SU2 |
-| Geometry generation | FreeCAD, Blender |
-| Scientific computing | Python, NumPy, SciPy |
-| Data processing | Pandas, Xarray |
-| Machine learning | PyTorch |
-| Physics-informed modelling | PINNs, neural operators |
-| Reduced-order modelling | POD, DMD |
-| Data assimilation | Ensemble Kalman methods |
-| Visualization | ParaView, PyVista |
-| Data storage | HDF5, Parquet, PostgreSQL |
-| Digital twin services | FastAPI |
+## 6. Proposed research modules
 
-The implementation will prioritize accessible open-source tools and CPU-compatible initial experiments.
+| Module | Purpose | Initial output |
+|---|---|---|
+| `geometry` | Generate or import urban configurations | Versioned geometry cases |
+| `atmosphere` | Define inflow and atmospheric boundary conditions | Boundary-condition configurations |
+| `cfd` | Run baseline urban flow simulations | Reference flow fields |
+| `sensors` | Sample flow at sparse virtual sensor locations | Synthetic sensor observations |
+| `reconstruction` | Estimate unsensed flow using baseline methods | Reconstructed velocity fields |
+| `reduced_order` | Explore POD/DMD and other reduced representations | Reduced-order models |
+| `assimilation` | Combine observations and model state | Updated flow estimates |
+| `physics_ml` | Evaluate physics-informed learning methods | Benchmarkable learned models |
+| `uncertainty` | Quantify reconstruction uncertainty | Error and uncertainty fields |
+| `visualisation` | Inspect flow fields and sensor coverage | Reproducible visual outputs |
 
-## 6. Research Modules
+These are planned module boundaries, not claims that all modules are implemented.
 
-### Module A — Urban Geometry Engine
-Parametric building layouts, urban canyon geometries, computational domains and mesh generation.
+## 7. Computational approach
 
-### Module B — Atmospheric Flow Simulator
-Boundary-layer profiles, wind direction, turbulence, gusts and building-induced aerodynamic effects.
+The project follows a physics-first sequence:
 
-### Module C — Virtual Sensor Framework
-Configurable sensor locations, synthetic observations, measurement noise, missing data and sensor configurations.
+1. Define geometry, domain, flow regime, and boundary conditions.
+2. Establish a CFD baseline with documented numerical settings.
+3. Verify mesh and numerical sensitivity for selected cases.
+4. Sample the reference solution at controlled virtual sensor locations.
+5. Implement simple reconstruction baselines.
+6. Evaluate reconstruction error across sensor densities and layouts.
+7. Add reduced-order modelling or data assimilation where justified.
+8. Introduce physics-informed machine learning only when it offers a measurable advantage.
+9. Assess uncertainty, generalisation, and computational cost.
 
-### Module D — Flow Reconstruction Engine
-Three-dimensional velocity and pressure reconstruction using sparse observations and physical constraints.
+### Candidate tools
 
-### Module E — Physics-Informed Intelligence
-PINNs, neural operators, reduced-order models, hybrid CFD/ML methods and uncertainty-aware inference.
+- **OpenFOAM:** open-source CFD for selected incompressible or appropriate flow cases.
+- **SU2:** alternative CFD capability where suitable.
+- **Python:** orchestration, data processing, analysis, and experiment management.
+- **NumPy / SciPy:** numerical methods and interpolation.
+- **PyTorch:** optional learned reconstruction and physics-informed models.
+- **POD / DMD:** reduced-order flow representations.
+- **ParaView / PyVista:** flow-field inspection and visualisation.
+- **FreeCAD / Blender:** geometry preparation where appropriate.
+- **HDF5 / XDMF / VTK / Parquet:** simulation and observation data exchange.
 
-### Module F — Aerodynamic Digital Twin
-Flow-field visualization, temporal updates, reconstruction diagnostics and aerodynamic hazard assessment.
+Tool selection must be based on the governing equations, flow regime, mesh requirements, and validation plan.
 
-### Module G — UAM Safety Research
-Investigation of how reconstructed flow information can contribute to wind awareness, route assessment, landing-site evaluation and operational decision support.
+## 8. Initial experiments
 
-## 7. Proposed Research Experiments
+| ID | Experiment | Main question |
+|---|---|---|
+| FLOW-EXP-001 | Idealised urban geometry | Can the geometry and domain be reproduced reliably? |
+| FLOW-EXP-002 | Atmospheric inflow baseline | Are boundary conditions defined and documented consistently? |
+| FLOW-EXP-003 | Baseline urban CFD | What reference flow structures appear in the selected case? |
+| FLOW-EXP-004 | Virtual sensor sampling | How does sensor count and placement affect observability? |
+| FLOW-EXP-005 | Interpolation baseline | How well do simple methods reconstruct unsensed locations? |
+| FLOW-EXP-006 | Reduced-order reconstruction | Can a lower-dimensional representation preserve important flow features? |
+| FLOW-EXP-007 | Uncertainty evaluation | Where and under what conditions is reconstruction unreliable? |
 
-The initial computational campaign will investigate:
+## 9. Evaluation metrics
 
-1. Wind flow around an isolated building.
-2. Flow behaviour within an urban canyon.
-3. Aerodynamic effects of varying building heights.
-4. Different atmospheric wind directions and velocities.
-5. Transient gust propagation.
-6. Sparse virtual sensor configurations.
-7. Reconstruction under sensor noise and missing measurements.
-8. Generalization to previously unseen urban geometries.
-9. More advanced eVTOL and rotor-wake interaction scenarios.
+Metrics should be selected to match the intended use and reported with units and definitions. Candidate measures include:
 
-Each experiment will have a documented CFD reference, sensor configuration, reconstruction task and evaluation methodology.
+- Mean absolute error (MAE) and root mean square error (RMSE) for velocity components.
+- Vector velocity error and relative error, where meaningful.
+- Spatially resolved error maps.
+- Error in derived quantities only where their numerical definition is robust.
+- Divergence or continuity residuals as physical-consistency diagnostics.
+- Sensor-density and sensor-placement sensitivity.
+- Uncertainty calibration and coverage, where probabilistic estimates are produced.
+- Runtime, memory use, and scaling with domain size.
 
-## 8. Performance Evaluation
+A low aggregate error can conceal localised errors. Report spatial distributions and failure cases, not only a single score.
 
-Reconstruction quality must be quantitatively evaluated.
+## 10. Repository structure
 
-Candidate metrics include:
+```text
+PHI-FLOW/
+├── README.md
+├── CITATION.cff
+├── LICENSE-STATUS.md
+├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
+├── SECURITY.md
+├── .gitignore
+├── .editorconfig
+├── requirements.txt
+├── docs/
+│   ├── research-objectives.md
+│   ├── scientific-foundations.md
+│   ├── system-architecture.md
+│   ├── data-governance.md
+│   ├── verification-and-validation.md
+│   └── roadmap.md
+├── data/
+│   └── README.md
+├── geometry/
+│   └── README.md
+├── cfd/
+│   └── README.md
+├── src/
+│   └── README.md
+├── experiments/
+│   └── README.md
+├── models/
+│   └── README.md
+├── results/
+│   └── README.md
+└── tests/
+    └── README.md
+```
 
-- Velocity-field RMSE.
-- Normalized reconstruction error.
-- Pressure-field reconstruction accuracy.
-- Vorticity reconstruction error.
-- Spatial reconstruction coverage.
-- Temporal prediction accuracy.
-- Uncertainty calibration.
-- Robustness to sensor loss.
-- Inference latency.
-- Generalization across geometries and atmospheric conditions.
+## 11. Reproducibility and scientific integrity
 
-Independent simulation cases and suitable experimental reference datasets will be used to assess model performance.
+Each published experiment should identify:
 
-## 9. Development Roadmap
+- Geometry and mesh version.
+- CFD solver, version, and numerical settings.
+- Fluid properties and atmospheric assumptions.
+- Boundary and initial conditions.
+- Convergence criteria and residual history.
+- Sensor locations, sampling frequency, and noise assumptions.
+- Reconstruction method and hyperparameters.
+- Reference data used for evaluation.
+- Uncertainty method and limitations.
+- Hardware and runtime where computational performance is reported.
 
-- [✅] Establish the aerodynamic research baseline.
-- [✅] Develop initial parametric urban geometries.
-- [✅] Implement baseline CFD simulations.
-- [✅] Generate reference airflow datasets.
-- [✅] Develop virtual sensor configurations.
-- [✅] Implement sparse flow reconstruction.
-- [✅] Compare physics-informed and conventional reconstruction methods.
-- [✅] Introduce uncertainty quantification.
-- [✅] Investigate temporal flow reconstruction.
-- [✅] Develop an aerodynamic digital twin.
-- [✅] Evaluate real-time inference feasibility.
-- [✅] Investigate experimental validation pathways.
+Simulation-generated sensor observations are synthetic measurements. They are useful for controlled algorithm evaluation but do not replace independent sensor or field validation.
 
-## 10. Scientific Integrity and Safety
+## 12. Verification and validation strategy
 
-PHI-FLOW is initially an experimental research and computational engineering platform.
+### Verification
 
-A reconstructed aerodynamic field is not automatically equivalent to a directly measured field.
+- Mesh quality and mesh-sensitivity studies.
+- Solver convergence and residual checks.
+- Conservation and continuity diagnostics.
+- Boundary-condition and unit checks.
+- Reproducibility across clean runs.
+- Tests for sensor sampling and reconstruction code.
 
-The project will explicitly distinguish:
+### Validation
 
-- CFD reference solutions.
-- Synthetic sensor measurements.
-- Reconstructed flow fields.
-- Independent experimental observations.
-- Model uncertainty.
+Where suitable independent evidence exists:
+- Compare CFD against published benchmark cases.
+- Compare selected configurations with wind-tunnel measurements.
+- Compare reconstructed fields against independent measurement locations.
+- Evaluate performance on geometries and conditions excluded from model development.
+- Document uncertainty and discrepancies.
 
-Results will be evaluated against independent references.
+A reconstruction evaluated only against the same simulation from which it was sampled is a controlled numerical experiment, not field validation.
 
-The project does not claim flight certification or immediate suitability for flight-critical control. Any eventual operational integration would require extensive validation, safety engineering and regulatory assessment.
+## 13. Roadmap
 
-## 11. Expected Research Contributions
+### Phase 1 — Problem definition
+- [ ] Review urban aerodynamics and UAM flow-safety literature.
+- [ ] Select a tractable idealised urban geometry.
+- [ ] Define flow regime and boundary-condition assumptions.
+- [ ] Document target flow variables and evaluation criteria.
 
-Potential contributions include:
+### Phase 2 — CFD baseline
+- [ ] Prepare geometry and computational domain.
+- [ ] Establish atmospheric inflow conditions.
+- [ ] Run baseline CFD cases.
+- [ ] Assess mesh and numerical sensitivity.
+- [ ] Export reference flow fields reproducibly.
 
-- A reusable urban aerodynamic simulation environment.
-- A virtual sensing framework for sparse aerodynamic measurements.
-- Physics-informed three-dimensional flow reconstruction.
-- Robust reconstruction under sensor noise and measurement loss.
-- Uncertainty-aware aerodynamic digital twin architecture.
-- A computational foundation for future UAM environmental awareness systems.
+### Phase 3 — Virtual sensing and baseline reconstruction
+- [ ] Define sensor layouts and sampling strategy.
+- [ ] Generate synthetic sparse observations.
+- [ ] Implement interpolation baselines.
+- [ ] Quantify error versus sensor density and placement.
 
-These are intended research contributions, subject to implementation and validation.
+### Phase 4 — Advanced reconstruction
+- [ ] Evaluate POD/DMD or other reduced-order methods.
+- [ ] Explore data assimilation.
+- [ ] Benchmark physics-informed methods against baselines.
+- [ ] Quantify uncertainty and out-of-distribution behaviour.
 
-## 12. Research Philosophy
+### Phase 5 — Independent validation pathway
+- [ ] Identify relevant public benchmark or wind-tunnel datasets.
+- [ ] Define comparison methodology.
+- [ ] Evaluate generalisation to independent cases.
+- [ ] Document limitations before discussing potential safety applications.
 
-We believe that safe autonomous aviation requires more than knowing where an aircraft is.
+## 14. Contributing
 
-It also requires understanding the physical environment through which it moves.
+Contributions are welcome in CFD case preparation, urban geometry, atmospheric modelling, virtual sensing, reconstruction algorithms, verification, visualisation, and scientific documentation.
 
-PHI-FLOW investigates how physics-based simulation, sparse sensing and intelligent reconstruction can make complex aerodynamic environments more observable.
+Before submitting a contribution:
 
-**Simulate the environment. Reconstruct the physics. Quantify uncertainty. Enable safer aviation.**
+1. Explain the research purpose.
+2. State geometry, flow assumptions, and boundary conditions.
+3. Include units and reproducible settings.
+4. Provide tests or benchmark comparisons.
+5. Distinguish simulated evidence from independent validation.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## 15. About PHI Lab
+
+**PHI Lab — Physics Hybrid Integrity Lab** is an engineering research organisation working at the intersection of physics-based modelling, intelligent systems, simulation, and deployment-oriented engineering.
+
+The lab's research approach emphasises component- and problem-specific architectures, validation on appropriate engineering testbeds, and transparent evidence of technical readiness.
+
+- Website / research profile: https://smbello.vercel.app
+- GitHub: https://github.com/Sm-bello
+
+## 16. Safety and use disclaimer
+
+PHI-FLOW is a research project. Its outputs are not approved for aircraft control, flight planning, operational wind warnings, or safety-critical decision-making. Any future operational application would require independent validation, safety assessment, and approval by the relevant authorities.
 
 ---
 
-## About PHI Lab
-
-PHI Lab (Physics Hybrid Integrity Lab) is an aerospace and engineering research organization developing intelligent systems at the intersection of physics, artificial intelligence, simulation and real-time deployment.
-
-Website: https://penelope-inc.vercel.app
-
-GitHub: https://github.com/PHI-Lab-Aerospace
-
----
-
-*Research status: Active research and computational architecture development.*
+*Status: Research framework under development. Update this README as geometry cases, simulations, algorithms, and validation evidence become available.*
