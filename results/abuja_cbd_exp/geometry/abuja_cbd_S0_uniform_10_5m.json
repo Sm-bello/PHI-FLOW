@@ -1,0 +1,263 @@
+{
+  "scenario": "S0_uniform_10_5m",
+  "measured_heights": false,
+  "frame": {
+    "name": "abuja_cbd_enu",
+    "frame_type": "ENU",
+    "length_unit": "m",
+    "time_unit": "s",
+    "origin_lat_deg": 9.055,
+    "origin_lon_deg": 7.49,
+    "origin_alt_m": 476.0,
+    "altitude_datum": "AGL",
+    "t0_iso": "2026-01-01T00:00:00+00:00"
+  },
+  "max_height_m": 10.5,
+  "buildings": [
+    {
+      "osm_id": "299304524",
+      "name": "bldg_299304524",
+      "footprint_enu": [
+        [
+          25.431,
+          -77.637
+        ],
+        [
+          27.553,
+          -80.823
+        ],
+        [
+          37.262,
+          -95.357
+        ],
+        [
+          43.76,
+          -105.08
+        ],
+        [
+          70.016,
+          -87.78
+        ],
+        [
+          64.87,
+          -80.071
+        ],
+        [
+          61.495,
+          -75.027
+        ],
+        [
+          53.831,
+          -63.545
+        ],
+        [
+          45.079,
+          -69.319
+        ],
+        [
+          42.924,
+          -66.101
+        ]
+      ],
+      "height_m": 10.5,
+      "height_source": "ASSUMED_UNIFORM_DEFAULT",
+      "area_m2": 997.32,
+      "building_type": "yes",
+      "footprint_source": "openstreetmap"
+    },
+    {
+      "osm_id": "302294835",
+      "name": "Ceddi Plaza",
+      "footprint_enu": [
+        [
+          -69.554,
+          40.517
+        ],
+        [
+          -26.036,
+          -27.509
+        ],
+        [
+          21.66,
+          2.61
+        ],
+        [
+          -21.858,
+          70.625
+        ]
+      ],
+      "height_m": 10.5,
+      "height_source": "ASSUMED_UNIFORM_DEFAULT",
+      "area_m2": 4554.75,
+      "building_type": "yes",
+      "footprint_source": "openstreetmap"
+    },
+    {
+      "osm_id": "607655632",
+      "name": "bldg_607655632",
+      "footprint_enu": [
+        [
+          273.036,
+          255.676
+        ],
+        [
+          142.12,
+          172.364
+        ],
+        [
+          245.858,
+          11.471
+        ],
+        [
+          293.598,
+          41.856
+        ],
+        [
+          260.118,
+          93.787
+        ],
+        [
+          343.294,
+          146.715
+        ]
+      ],
+      "height_m": 10.5,
+      "height_source": "ASSUMED_UNIFORM_DEFAULT",
+      "area_m2": 23614.65,
+      "building_type": "construction",
+      "footprint_source": "openstreetmap"
+    },
+    {
+      "osm_id": "779744262",
+      "name": "bldg_779744262",
+      "footprint_enu": [
+        [
+          119.043,
+          -209.982
+        ],
+        [
+          129.048,
+          -225.888
+        ],
+        [
+          135.008,
+          -222.193
+        ],
+        [
+          125.002,
+          -206.277
+        ]
+      ],
+      "height_m": 10.5,
+      "height_source": "ASSUMED_UNIFORM_DEFAULT",
+      "area_m2": 131.84,
+      "building_type": "yes",
+      "footprint_source": "openstreetmap"
+    },
+    {
+      "osm_id": "779744263",
+      "name": "bldg_779744263",
+      "footprint_enu": [
+        [
+          103.463,
+          -154.887
+        ],
+        [
+          108.235,
+          -162.176
+        ],
+        [
+          116.008,
+          -157.155
+        ],
+        [
+          111.236,
+          -149.865
+        ]
+      ],
+      "height_m": 10.5,
+      "height_source": "ASSUMED_UNIFORM_DEFAULT",
+      "area_m2": 80.63,
+      "building_type": "yes",
+      "footprint_source": "openstreetmap"
+    },
+    {
+      "osm_id": "779744264",
+      "name": "bldg_779744264",
+      "footprint_enu": [
+        [
+          77.361,
+          -171.047
+        ],
+        [
+          80.879,
+          -176.843
+        ],
+        [
+          86.773,
+          -173.315
+        ],
+        [
+          83.254,
+          -167.519
+        ]
+      ],
+      "height_m": 10.5,
+      "height_source": "ASSUMED_UNIFORM_DEFAULT",
+      "area_m2": 46.57,
+      "building_type": "yes",
+      "footprint_source": "openstreetmap"
+    },
+    {
+      "osm_id": "779744908",
+      "name": "Bashorun M.K. Abiola House",
+      "footprint_enu": [
+        [
+          90.72,
+          -203.279
+        ],
+        [
+          85.981,
+          -196.211
+        ],
+        [
+          84.42,
+          -197.251
+        ],
+        [
+          80.692,
+          -191.687
+        ],
+        [
+          75.25,
+          -183.568
+        ],
+        [
+          60.89,
+          -193.07
+        ],
+        [
+          66.399,
+          -201.288
+        ],
+        [
+          73.304,
+          -211.586
+        ],
+        [
+          80.132,
+          -207.073
+        ],
+        [
+          81.627,
+          -209.296
+        ]
+      ],
+      "height_m": 10.5,
+      "height_source": "ASSUMED_UNIFORM_DEFAULT",
+      "area_m2": 424.02,
+      "building_type": "yes",
+      "footprint_source": "openstreetmap"
+    }
+  ]
+}
