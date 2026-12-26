@@ -240,21 +240,38 @@ def load_openfoam_sample_csv(
     frame: CoordinateFrame | None = None,
     case_id: str = "openfoam_case",
     source_type: str = "CFD_RANS",
+    geometry: UrbanGeometry | None = None,
+    boundary_conditions: dict | None = None,
+    mesh_info: dict | None = None,
 ) -> FlowField:
-    """Load a regular-grid OpenFOAM/ParaView exported CSV (x,y,z,u,v,w[,p,solid]).
+    """Load a regular-grid OpenFOAM/ParaView CSV export into a FlowField.
 
-    Expected columns: ``x,y,z,u,v,w`` (optional: ``p``, ``solid``).
-    Coordinates must be a complete Cartesian product grid in ENU meters.
+    Supports both:
+      - ``x,y,z,u,v,w[,p,solid]``
+      - OpenFOAM v2406 ``sampleDict`` cloud CSV: ``x,y,z[,k,p],U_0,U_1,U_2``
+    Applies solid building masking from ``geometry`` when provided and fills
+    missing/un-sampled solid interiors with exact zeros (no-slip).
     """
     path = Path(csv_path)
     rows: list[dict[str, float]] = []
     with path.open("r", encoding="utf-8") as fh:
         reader = csv.DictReader(fh)
         for row in reader:
-            rows.append({k.strip(): float(v) for k, v in row.items() if v is not None and v != ""})
+            parsed: dict[str, float] = {}
+            for k, v in row.items():
+                if k is None or v is None or v.strip() == "":
+                    continue
+                try:
+                    parsed[k.strip()] = float(v)
+                except ValueError:
+                    parsed[k.strip()] = float("nan")
+            if parsed:
+                rows.append(parsed)
     if not rows:
         raise ValueError(f"Empty CSV file: {path}")
 
+    keys = set(rows[0].keys())
+    u_key, v_key, w_key = ("U_0", "U_1", "U_2") if "U_0" in keys else ("u", "v", "w")
     xs = np.array(sorted({r["x"] for r in rows}), dtype=np.float64)
     ys = np.array(sorted({r["y"] for r in rows}), dtype=np.float64)
     zs = np.array(sorted({r["z"] for r in rows}), dtype=np.float64)
@@ -265,26 +282,50 @@ def load_openfoam_sample_csv(
     u = np.zeros(shape, dtype=np.float64)
     v = np.zeros(shape, dtype=np.float64)
     w = np.zeros(shape, dtype=np.float64)
-    has_p = "p" in rows[0]
+    has_p = "p" in keys
     p = np.zeros(shape, dtype=np.float64) if has_p else None
     solid = np.zeros(shape, dtype=bool)
+    sdf = None
+
+    if geometry is not None:
+        sdf = geometry.compute_sdf(xs, ys, zs)
+        solid |= sdf <= 0.0
+
     for r in rows:
         idx = (xi[r["x"]], yi[r["y"]], zi[r["z"]])
-        u[idx], v[idx], w[idx] = r["u"], r["v"], r["w"]
+        u_val, v_val, w_val = r.get(u_key, 0.0), r.get(v_key, 0.0), r.get(w_key, 0.0)
+        if not (np.isfinite(u_val) and np.isfinite(v_val) and np.isfinite(w_val)):
+            # OpenFOAM cloud sampling emits NaN/missing for points outside/inside solid
+            solid[idx] = True
+            continue
+        if "solid" in r and int(r["solid"]) != 0:
+            solid[idx] = True
+            continue
+        u[idx], v[idx], w[idx] = u_val, v_val, w_val
         if p is not None:
-            p[idx] = r["p"]
-        if "solid" in r:
-            solid[idx] = bool(int(r["solid"]))
+            p_val = r.get("p", 0.0)
+            p[idx] = p_val if np.isfinite(p_val) else 0.0
+
+    # Hard no-slip enforcement on solid mask
+    u[solid] = 0.0
+    v[solid] = 0.0
+    w[solid] = 0.0
+    if p is not None:
+        p[solid] = 0.0
 
     prov = ExperimentProvenance(
         case_id=case_id,
         source_type=source_type,
-        solver="OpenFOAM",
+        solver="OpenFOAM v2406 (simpleFoam, realizableKE)",
+        solver_version="2406",
+        geometry_name=geometry.name if geometry is not None else "",
+        boundary_conditions=boundary_conditions or {},
+        mesh_info=mesh_info or {"nx": len(xs), "ny": len(ys), "nz": len(zs), "n_solid": int(solid.sum())},
         is_synthetic=False,
-        notes=f"Loaded from CSV export: {path.name}",
+        notes=f"Loaded from OpenFOAM CSV export: {path.name}",
     )
     return FlowField(
-        frame=frame or CoordinateFrame(name=f"{case_id}_enu"),
+        frame=frame or (geometry.frame if geometry is not None else CoordinateFrame(name=f"{case_id}_enu")),
         x=xs,
         y=ys,
         z=zs,
@@ -294,4 +335,5 @@ def load_openfoam_sample_csv(
         solid_mask=solid,
         provenance=prov,
         p=p,
+        sdf=sdf,
     )

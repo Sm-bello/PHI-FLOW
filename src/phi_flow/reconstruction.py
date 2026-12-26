@@ -515,6 +515,7 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         self.irls_iters = irls_iters
         self.huber_delta = huber_delta
         self.conformal_scale = conformal_scale
+        self.raw_conformal_scale: float = conformal_scale
 
     def calibrate_conformal(
         self,
@@ -522,12 +523,17 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         cal_obs: Sequence[SensorObservation],
         target_coverage: float = 0.95,
     ) -> float:
-        """Compute a finite-sample split-conformal multiplier for component-wise sigma."""
+        """Compute a finite-sample split-conformal multiplier for component-wise sigma.
+
+        No artificial max(1.0, ...) floor is applied: the raw empirical quantile
+        is stored in ``raw_conformal_scale`` and used directly (clamped only above
+        0.05 to avoid degenerate zero variance). Coverage is marginal and NOT
+        guaranteed under distribution shift (unseen geometries or fault regimes).
+        """
         if len(cal_fields) != len(cal_obs) or len(cal_fields) == 0:
             raise ValueError("cal_fields and cal_obs must be non-empty and equal length.")
         z_nom = 1.9600 if target_coverage >= 0.94 else 1.6449
         scores: list[np.ndarray] = []
-        prev_scale = self.conformal_scale
         self.conformal_scale = 1.0
         for fld, ob in zip(cal_fields, cal_obs):
             res = self.reconstruct(fld, ob)
@@ -547,9 +553,10 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         all_scores = np.concatenate(scores)
         n = len(all_scores)
         q_level = min(1.0, np.ceil((n + 1) * target_coverage) / n)
-        self.conformal_scale = float(max(1.0, np.quantile(all_scores, q_level)))
-        _ = prev_scale
-        return self.conformal_scale
+        raw_scale = float(np.quantile(all_scores, q_level))
+        self.raw_conformal_scale = raw_scale
+        self.conformal_scale = float(max(0.05, raw_scale))
+        return self.raw_conformal_scale
 
     def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
         if self.modes_ is None or self.mean_vec_ is None or self._fluid_xyz is None or self.trunc_var_ is None:
@@ -653,6 +660,39 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         sd = np.sqrt(var_vec)
         su[fluid], sv[fluid], sw[fluid] = sd[:n_f], sd[n_f : 2 * n_f], sd[2 * n_f :]
 
+        # Per-sensor diagnostic table (reading, expected, innov_z, flagged, reason)
+        expected_vec = (self.mean_vec_[row_idx] + m_mat @ a_hat).reshape(3, n_act).T
+        usable_indices = np.flatnonzero(obs.usable_mask)
+        usable_pos_map = {int(orig_i): pos for pos, orig_i in enumerate(usable_indices)}
+        sensor_diagnostics: list[dict] = []
+        for orig_i, sid in enumerate(obs.network.sensor_ids):
+            if orig_i in usable_pos_map:
+                pos = usable_pos_map[orig_i]
+                z_i = float(sensor_z[pos])
+                flagged_i = not bool(clean_mask[pos])
+                reason = f"innovation z={z_i:.2f} > {self.innov_thresh:.2f}" if flagged_i else "consistent with POD prior"
+                sensor_diagnostics.append(
+                    {
+                        "id": sid,
+                        "reading": [round(float(v), 3) for v in vals[pos]],
+                        "expected": [round(float(v), 3) for v in expected_vec[pos]],
+                        "innov_z": round(z_i, 3),
+                        "flagged": flagged_i,
+                        "reason": reason,
+                    }
+                )
+            else:
+                sensor_diagnostics.append(
+                    {
+                        "id": sid,
+                        "reading": None,
+                        "expected": None,
+                        "innov_z": None,
+                        "flagged": True,
+                        "reason": "missing/dropout (NaN)",
+                    }
+                )
+
         latency_ms = (time.perf_counter() - t0) * 1e3
         result = _finalize_result(
             self.name,
@@ -674,13 +714,28 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
                 "innov_ratio": round(innov_ratio, 3),
                 "uncertainty_multiplier": round(adaptive_mult, 3),
                 "conformal_scale": round(self.conformal_scale, 3),
+                "raw_conformal_scale": round(self.raw_conformal_scale, 3),
                 "obs_std_mps": round(obs_std, 4),
+                "sensor_diagnostics": sensor_diagnostics,
             },
         )
-        # Enforce honest fault-aware validity downgrading
+        # Enforce honest fault-aware validity downgrading with explicit reasons
+        reasons: list[str] = []
+        n_dropped = int(obs.network.n_sensors - n_act)
+        if n_dropped > 0:
+            reasons.append(f"{n_dropped} sensor(s) dropped out")
+        if n_flagged > 0:
+            reasons.append(f"{n_flagged} sensor(s) flagged by innovation gate")
+        if adaptive_mult >= 2.2:
+            reasons.append(f"uncertainty inflation {adaptive_mult:.2f}x >= 2.2")
+        if result.validity_flag == ValidityFlag.DEGRADED and not reasons:
+            reasons.append("coverage radius or sigma ratio exceeded in part of domain")
         if n_flagged > 0 or fault_frac > 0.2:
             if fault_frac >= 0.5 or adaptive_mult >= 2.2:
                 result.validity_flag = ValidityFlag.ABSTAIN
+                if fault_frac >= 0.5:
+                    reasons.append(f"fault fraction {fault_frac:.0%} >= 50%")
             elif result.validity_flag == ValidityFlag.VALID:
                 result.validity_flag = ValidityFlag.DEGRADED
+        result.notes["validity_reason"] = "; ".join(reasons) if reasons else "all sensors consistent and coverage adequate"
         return result

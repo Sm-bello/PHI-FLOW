@@ -248,3 +248,107 @@ def inject_faults(
         fault_scenario=name,
         seed=seed,
     )
+
+
+def inject_typed_faults(
+    obs: SensorObservation,
+    fault_type: str,
+    count: int = 1,
+    magnitude: float = 4.0,
+    seed: int = 123,
+    truth_field: FlowField | None = None,
+    last_values: np.ndarray | None = None,
+) -> tuple[SensorObservation, list[str]]:
+    """Inject a specific fault type into ``count`` random sensors.
+
+    Supported fault types (Phase 2):
+      - ``none``: healthy baseline (false-alarm measurement)
+      - ``dropout``: missing reading (NaN)
+      - ``stuck_zero``: frozen at (0, 0, 0) m/s
+      - ``stuck_last``: frozen at stale prior value (uses ``last_values`` or shifted reading)
+      - ``spike``: impulsive outlier of vector magnitude ``magnitude`` m/s
+      - ``drift``: slow cumulative drift ramp offset of magnitude ``magnitude`` m/s
+      - ``bias``: constant calibration bias offset of magnitude ``magnitude`` m/s
+      - ``misplaced``: reading actually sampled from another fluid point in ``truth_field``
+
+    Returns ``(corrupted_obs, per_sensor_fault_subtype)``.
+    """
+    rng = np.random.default_rng(seed)
+    n = obs.network.n_sensors
+    vals = obs.values.copy()
+    health = list(obs.health_state)
+    subtypes = ["none"] * n
+
+    if fault_type == "none" or count <= 0:
+        out = SensorObservation(
+            network=obs.network,
+            values=vals,
+            noise_std=obs.noise_std.copy(),
+            health_state=health,
+            timestamp_s=obs.timestamp_s,
+            is_synthetic=obs.is_synthetic,
+            noise_model=obs.noise_model,
+            fault_scenario="fault_free",
+            seed=seed,
+        )
+        return out, subtypes
+
+    targets = rng.choice(n, size=min(count, n), replace=False)
+    for idx in targets:
+        subtypes[int(idx)] = fault_type
+        if fault_type == "dropout":
+            vals[idx, :] = np.nan
+            health[idx] = SensorHealth.DROPOUT
+        elif fault_type == "stuck_zero":
+            vals[idx, :] = np.array([0.0, 0.0, 0.0])
+            health[idx] = SensorHealth.STUCK
+        elif fault_type == "stuck_last":
+            if last_values is not None:
+                vals[idx, :] = last_values[idx, :]
+            else:
+                # Simulate stale value from an earlier regime (shifted along random unit dir)
+                dir_v = rng.normal(size=3)
+                dir_v = dir_v / max(float(np.linalg.norm(dir_v)), 1e-6)
+                vals[idx, :] = vals[idx, :] + dir_v * max(magnitude, 1.5)
+            health[idx] = SensorHealth.STUCK
+        elif fault_type == "spike":
+            dir_v = rng.normal(size=3)
+            dir_v = dir_v / max(float(np.linalg.norm(dir_v)), 1e-6)
+            vals[idx, :] = vals[idx, :] + dir_v * magnitude
+            health[idx] = SensorHealth.SPIKE
+        elif fault_type == "drift":
+            # Slow ramp predominantly in horizontal streamwise/crosswind components
+            ramp = np.array([0.85, 0.45, 0.25], dtype=np.float64)
+            ramp = ramp / np.linalg.norm(ramp)
+            vals[idx, :] = vals[idx, :] + ramp * magnitude
+            health[idx] = SensorHealth.BIASED
+        elif fault_type == "bias":
+            sign = float(rng.choice([-1.0, 1.0]))
+            dir_v = np.array([1.0, 0.0, 0.0], dtype=np.float64) * sign
+            vals[idx, :] = vals[idx, :] + dir_v * magnitude
+            health[idx] = SensorHealth.BIASED
+        elif fault_type == "misplaced":
+            if truth_field is not None:
+                fluid_ijk = np.argwhere(truth_field.fluid_mask)
+                pick = fluid_ijk[int(rng.integers(0, len(fluid_ijk)))]
+                i, j, k = int(pick[0]), int(pick[1]), int(pick[2])
+                vals[idx, :] = np.array([truth_field.u[i, j, k], truth_field.v[i, j, k], truth_field.w[i, j, k]])
+            else:
+                other = int(rng.choice([j for j in range(n) if j != idx]))
+                vals[idx, :] = obs.values[other, :]
+            health[idx] = SensorHealth.DEGRADED
+        else:
+            raise ValueError(f"Unknown fault_type: {fault_type!r}")
+
+    out = SensorObservation(
+        network=obs.network,
+        values=vals,
+        noise_std=obs.noise_std.copy(),
+        health_state=health,
+        timestamp_s=obs.timestamp_s,
+        is_synthetic=obs.is_synthetic,
+        noise_model=obs.noise_model,
+        fault_scenario=f"{fault_type}_n{count}_m{magnitude:.1f}",
+        seed=seed,
+    )
+    return out, subtypes

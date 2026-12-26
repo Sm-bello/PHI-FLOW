@@ -151,3 +151,126 @@ def write_benchmark_reports(
     md_path = target / "report.md"
     md_path.write_text("\n".join(md_lines), encoding="utf-8")
     return json_path, md_path
+
+
+def assert_no_snapshot_leakage(
+    train_fields: Sequence[FlowField],
+    test_fields: Sequence[FlowField],
+    atol: float = 1e-8,
+) -> None:
+    """Hard leakage guard: raises AssertionError if any test snapshot matches a train snapshot."""
+    for tr in train_fields:
+        for te in test_fields:
+            if tr.provenance.case_id == te.provenance.case_id:
+                raise AssertionError(
+                    f"Data leakage detected: case_id {tr.provenance.case_id!r} appears in both train and test!"
+                )
+            if tr.shape == te.shape:
+                if (
+                    np.allclose(tr.u, te.u, atol=atol)
+                    and np.allclose(tr.v, te.v, atol=atol)
+                    and np.allclose(tr.w, te.w, atol=atol)
+                ):
+                    raise AssertionError(
+                        f"Data leakage detected: velocity field of {te.provenance.case_id!r} equals {tr.provenance.case_id!r}!"
+                    )
+
+
+def bootstrap_summary(
+    values: Sequence[float] | np.ndarray,
+    n_boot: int = 2000,
+    seed: int = 0,
+) -> dict[str, float]:
+    """Compute mean, median, p5/p95, and percentile bootstrap 95% CI of the mean."""
+    arr = np.asarray(values, dtype=np.float64)
+    arr = arr[np.isfinite(arr)]
+    if arr.size == 0:
+        return {"mean": float("nan"), "median": float("nan"), "p5": float("nan"), "p95": float("nan"), "ci95_low": float("nan"), "ci95_high": float("nan"), "n": 0}
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, arr.size, size=(n_boot, arr.size))
+    boot_means = np.mean(arr[idx], axis=1)
+    lo, hi = np.percentile(boot_means, [2.5, 97.5])
+    return {
+        "n": int(arr.size),
+        "mean": float(np.mean(arr)),
+        "median": float(np.median(arr)),
+        "std": float(np.std(arr, ddof=1)) if arr.size > 1 else 0.0,
+        "p5": float(np.percentile(arr, 5)),
+        "p95": float(np.percentile(arr, 95)),
+        "ci95_low": float(lo),
+        "ci95_high": float(hi),
+    }
+
+
+def compute_reliability_diagram(
+    truth: FlowField,
+    obs: SensorObservation,
+    result: ReconstructionResult,
+    nominal_levels: Sequence[float] = (0.50, 0.80, 0.90, 0.95),
+) -> list[dict[str, float]]:
+    """Compute nominal vs empirical component-wise coverage across withheld fluid cells."""
+    from scipy.stats import norm
+
+    eval_mask = _withheld_fluid_mask(truth, obs)
+    abs_err = np.concatenate(
+        [
+            np.abs(result.u_hat[eval_mask] - truth.u[eval_mask]),
+            np.abs(result.v_hat[eval_mask] - truth.v[eval_mask]),
+            np.abs(result.w_hat[eval_mask] - truth.w[eval_mask]),
+        ]
+    )
+    sig = np.maximum(
+        np.concatenate(
+            [
+                result.sigma_u[eval_mask],
+                result.sigma_v[eval_mask],
+                result.sigma_w[eval_mask],
+            ]
+        ),
+        1e-4,
+    )
+    out = []
+    for nom in nominal_levels:
+        z = float(norm.ppf(0.5 + 0.5 * nom))
+        emp = float(np.mean(abs_err <= z * sig))
+        out.append({"nominal": float(nom), "empirical": emp, "z_score": z})
+    return out
+
+
+def compute_region_coverage(
+    truth: FlowField,
+    obs: SensorObservation,
+    result: ReconstructionResult,
+    nominal: float = 0.95,
+) -> dict[str, float]:
+    """Compute empirical component-wise coverage broken down by flow region."""
+    from scipy.stats import norm
+
+    z = float(norm.ppf(0.5 + 0.5 * nominal))
+    eval_mask = _withheld_fluid_mask(truth, obs)
+    speed_grid = truth.speed
+    fluid_speeds = speed_grid[truth.fluid_mask]
+    q25, q75 = float(np.percentile(fluid_speeds, 25)), float(np.percentile(fluid_speeds, 75))
+    regions = {
+        "wake_low_speed_q25": eval_mask & (speed_grid <= q25),
+        "mid_shear_layer": eval_mask & (speed_grid > q25) & (speed_grid < q75),
+        "freestream_high_q75": eval_mask & (speed_grid >= q75),
+    }
+    cov = {}
+    for name, m in regions.items():
+        if not np.any(m):
+            cov[name] = float("nan")
+            continue
+        ae = np.concatenate(
+            [
+                np.abs(result.u_hat[m] - truth.u[m]),
+                np.abs(result.v_hat[m] - truth.v[m]),
+                np.abs(result.w_hat[m] - truth.w[m]),
+            ]
+        )
+        sg = np.maximum(
+            np.concatenate([result.sigma_u[m], result.sigma_v[m], result.sigma_w[m]]),
+            1e-4,
+        )
+        cov[name] = float(np.mean(ae <= z * sg))
+    return cov

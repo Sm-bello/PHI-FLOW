@@ -28,8 +28,13 @@ from phi_flow.reference import (
     generate_analytical_urban_flow,
     generate_training_snapshot_library,
 )
-from phi_flow.sensors import inject_faults, place_sensors, sample_virtual_sensors
-from phi_flow.validation import evaluate_reconstruction, write_benchmark_reports
+from phi_flow.sensors import inject_faults, inject_typed_faults, place_sensors, sample_virtual_sensors
+from phi_flow.validation import (
+    assert_no_snapshot_leakage,
+    compute_reliability_diagram,
+    evaluate_reconstruction,
+    write_benchmark_reports,
+)
 
 
 def test_enu_wgs84_round_trip() -> None:
@@ -166,12 +171,40 @@ def test_fault_aware_gappy_pod_catches_stuck_and_spike_faults() -> None:
 
 def test_api_service_contracts() -> None:
     svc = PhiFlowService()
-    cases = svc.list_cases()
-    assert len(cases["cases"]) >= 2
-    sl = svc.get_case_slice("aij_isolated", z_m=10.0)
-    assert len(sl["sensors"]) == 16
-    rec = svc.reconstruct({"case_id": "aij_isolated", "method": "gappy_pod_fault_aware", "sensor_faults": {"S001": "STUCK", "S007": "SPIKE"}})
+    sources = svc.list_sources()
+    assert len(sources["sources"]) >= 1
+    src_id = sources["sources"][0]["id"]
+    rec = svc.reconstruct(
+        {
+            "source": src_id,
+            "method": "gappy_pod_fault_aware",
+            "fault_type": "stuck_zero",
+            "fault_count": 2,
+            "fault_magnitude": 6.0,
+            "corridor": "through_building_test",
+        }
+    )
     assert rec["validity_flag"] in ("DEGRADED", "ABSTAIN")
     assert rec["metrics"]["wall_penetration_mps"] == 0.0
-    exp = svc.trajectory_exposure({"case_id": "aij_isolated", "method": "gappy_pod_fault_aware"})
-    assert len(exp["waypoints"]) == 15
+    assert any(w["flag"] == "INSIDE SOLID" for w in rec["corridor"]["waypoints"])
+    assert "validity_reason" in rec and len(rec["validity_reason"]) > 5
+    assert len(rec["sensors"]) == 16
+    assert len(rec["reliability"]) == 4
+
+
+def test_leakage_guard_and_all_7_fault_types() -> None:
+    geom = make_isolated_building()
+    f1 = generate_analytical_urban_flow(geom, nx=12, ny=10, nz=8, u_ref=7.0, wind_dir_deg=0.0, case_id="c1")
+    f2 = generate_analytical_urban_flow(geom, nx=12, ny=10, nz=8, u_ref=9.0, wind_dir_deg=15.0, case_id="c2")
+    assert_no_snapshot_leakage([f1], [f2])
+    with pytest.raises(AssertionError):
+        assert_no_snapshot_leakage([f1], [f1])
+
+    net = place_sensors(f1, n_sensors=10, strategy="random", seed=1)
+    base = sample_virtual_sensors(f1, net, noise_std_mps=0.2, seed=2)
+    for ft in ("none", "dropout", "stuck_zero", "stuck_last", "spike", "drift", "bias", "misplaced"):
+        obs_f, subtypes = inject_typed_faults(base, fault_type=ft, count=2, magnitude=5.0, seed=3, truth_field=f1)
+        if ft == "none":
+            assert all(s == "none" for s in subtypes)
+        else:
+            assert subtypes.count(ft) == 2
