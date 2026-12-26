@@ -24,6 +24,10 @@ io = [
     "h5py>=3.9",
     "pandas>=2.0",
 ]
+api = [
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

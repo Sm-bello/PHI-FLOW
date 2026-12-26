@@ -26,7 +26,7 @@
     "mpiw_95": 3.1103384100739735,
     "gaussian_nll": 1.404841654402114,
     "error_sigma_spearman": 0.21673522673831924,
-    "latency_ms": 27.200400014407933,
+    "latency_ms": 19.806600001174957,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -81,7 +81,7 @@
     "mpiw_95": 2.040997665440303,
     "gaussian_nll": 4.859617890875691,
     "error_sigma_spearman": 0.5995669751782777,
-    "latency_ms": 28.32539996597916,
+    "latency_ms": 13.107299979310483,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -136,7 +136,7 @@
     "mpiw_95": 3.3311360492318705,
     "gaussian_nll": 0.818832118061779,
     "error_sigma_spearman": 0.10572920789858203,
-    "latency_ms": 678.1671000062488,
+    "latency_ms": 538.6082000331953,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -191,7 +191,7 @@
     "mpiw_95": 0.3675861058916556,
     "gaussian_nll": -0.8900826711066502,
     "error_sigma_spearman": 0.7223613323462443,
-    "latency_ms": 22.830399975646287,
+    "latency_ms": 8.235200017224997,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -246,7 +246,62 @@
     "mpiw_95": 0.3675861058916556,
     "gaussian_nll": -0.8900826711066502,
     "error_sigma_spearman": 0.7223613323462443,
-    "latency_ms": 11.724099982529879,
+    "latency_ms": 10.217799979727715,
+    "validity_flag": "DEGRADED",
+    "provenance": {
+      "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
+      "source_type": "SYNTHETIC_ANALYTICAL_BASELINE",
+      "solver": "phi_flow.reference.generate_analytical_urban_flow",
+      "solver_version": "0.1.0",
+      "geometry_name": "isolated_building_1_1_2",
+      "boundary_conditions": {
+        "u_ref_mps": 8.0,
+        "z_ref_m": 20.0,
+        "z0_m": 0.5,
+        "wind_dir_deg_toward": 0.0,
+        "gust_amplitude_mps": 1.5,
+        "abl_profile": "neutral_log_law"
+      },
+      "mesh_info": {
+        "nx": 28,
+        "ny": 18,
+        "nz": 12,
+        "n_solid": 20,
+        "n_fluid": 6028
+      },
+      "seed": 999,
+      "is_synthetic": true,
+      "notes": "Analytical canonical urban-flow baseline for CPU-first testing and benchmarking. NOT a converged Navier-Stokes CFD solution."
+    }
+  },
+  {
+    "method_name": "gappy_pod_fault_aware",
+    "placement_strategy": "rooftop_perimeter",
+    "fault_scenario": "noisy",
+    "n_sensors_total": 8,
+    "n_sensors_used": 8,
+    "n_eval_points": 6020,
+    "rmse_speed": 0.2668777760774011,
+    "mae_speed": 0.15044983382465243,
+    "nrmse_speed": 0.027463442749474418,
+    "rmse_u": 0.1987284509342299,
+    "rmse_v": 0.1754464970443046,
+    "rmse_w": 0.03081033638543457,
+    "cosine_similarity": 0.9992871995047934,
+    "region_rmse": {
+      "wake_low_speed_q25": 0.3187331251860684,
+      "mid_shear_layer": 0.24914880732464909,
+      "freestream_high_q75": 0.24328161340026203
+    },
+    "div_residual_norm": 0.35910056742720753,
+    "wall_penetration_mps": 0.0,
+    "picp_90": 0.944296788482835,
+    "picp_95": 0.9738648947951274,
+    "mpiw_90": 0.35040583055466223,
+    "mpiw_95": 0.4175302011594249,
+    "gaussian_nll": -0.9354653874643626,
+    "error_sigma_spearman": 0.7223613323462443,
+    "latency_ms": 10.840900009498,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -301,7 +356,7 @@
     "mpiw_95": 2.3429316031323353,
     "gaussian_nll": 1.2895565637013033,
     "error_sigma_spearman": 0.30315111340757966,
-    "latency_ms": 41.04660003213212,
+    "latency_ms": 36.09889996005222,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -356,7 +411,7 @@
     "mpiw_95": 1.8123733965580044,
     "gaussian_nll": 1.75329156371868,
     "error_sigma_spearman": 0.43108840405685284,
-    "latency_ms": 20.71730000898242,
+    "latency_ms": 14.48569999774918,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -411,7 +466,7 @@
     "mpiw_95": 3.054845851369539,
     "gaussian_nll": 0.6188048302786052,
     "error_sigma_spearman": 0.06013616304274147,
-    "latency_ms": 636.7349000065587,
+    "latency_ms": 513.6837000027299,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -466,7 +521,7 @@
     "mpiw_95": 0.27374828378041,
     "gaussian_nll": -1.558421432345218,
     "error_sigma_spearman": 0.5862332685238993,
-    "latency_ms": 6.326700036879629,
+    "latency_ms": 8.079399995040148,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -521,7 +576,62 @@
     "mpiw_95": 0.27374828378041,
     "gaussian_nll": -1.558421432345218,
     "error_sigma_spearman": 0.5862332685238993,
-    "latency_ms": 11.80850004311651,
+    "latency_ms": 10.044499998912215,
+    "validity_flag": "VALID",
+    "provenance": {
+      "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
+      "source_type": "SYNTHETIC_ANALYTICAL_BASELINE",
+      "solver": "phi_flow.reference.generate_analytical_urban_flow",
+      "solver_version": "0.1.0",
+      "geometry_name": "isolated_building_1_1_2",
+      "boundary_conditions": {
+        "u_ref_mps": 8.0,
+        "z_ref_m": 20.0,
+        "z0_m": 0.5,
+        "wind_dir_deg_toward": 0.0,
+        "gust_amplitude_mps": 1.5,
+        "abl_profile": "neutral_log_law"
+      },
+      "mesh_info": {
+        "nx": 28,
+        "ny": 18,
+        "nz": 12,
+        "n_solid": 20,
+        "n_fluid": 6028
+      },
+      "seed": 999,
+      "is_synthetic": true,
+      "notes": "Analytical canonical urban-flow baseline for CPU-first testing and benchmarking. NOT a converged Navier-Stokes CFD solution."
+    }
+  },
+  {
+    "method_name": "gappy_pod_fault_aware",
+    "placement_strategy": "rooftop_perimeter",
+    "fault_scenario": "noisy",
+    "n_sensors_total": 16,
+    "n_sensors_used": 16,
+    "n_eval_points": 6012,
+    "rmse_speed": 0.1378078660172524,
+    "mae_speed": 0.055936116162053594,
+    "nrmse_speed": 0.014181317359653068,
+    "rmse_u": 0.12775400389346883,
+    "rmse_v": 0.04184300706679094,
+    "rmse_w": 0.0303164177472377,
+    "cosine_similarity": 0.9997430470276397,
+    "region_rmse": {
+      "wake_low_speed_q25": 0.2229341408039573,
+      "mid_shear_layer": 0.11265973569880909,
+      "freestream_high_q75": 0.029927677029503073
+    },
+    "div_residual_norm": 0.345613084340265,
+    "wall_penetration_mps": 0.0,
+    "picp_90": 0.9630184076291861,
+    "picp_95": 0.9763251275227323,
+    "mpiw_90": 0.26359267464178243,
+    "mpiw_95": 0.3140869610905791,
+    "gaussian_nll": -1.5015939530135871,
+    "error_sigma_spearman": 0.5862332685238993,
+    "latency_ms": 13.309400004800409,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -576,7 +686,7 @@
     "mpiw_95": 1.671899760892677,
     "gaussian_nll": 1.474989716646464,
     "error_sigma_spearman": 0.28036791364706465,
-    "latency_ms": 83.75679998425767,
+    "latency_ms": 63.347999996040016,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -631,7 +741,7 @@
     "mpiw_95": 1.6064307200156902,
     "gaussian_nll": 0.9932358646178212,
     "error_sigma_spearman": 0.4351573049735695,
-    "latency_ms": 26.0553999687545,
+    "latency_ms": 22.615899972151965,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -686,7 +796,7 @@
     "mpiw_95": 2.169828225253005,
     "gaussian_nll": 0.35827991053591757,
     "error_sigma_spearman": -0.027958207978284546,
-    "latency_ms": 748.6486000125296,
+    "latency_ms": 621.7356999986805,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -741,7 +851,7 @@
     "mpiw_95": 0.2133852391028694,
     "gaussian_nll": -1.3760309045087267,
     "error_sigma_spearman": 0.678369884648674,
-    "latency_ms": 12.891899968963116,
+    "latency_ms": 7.677000015974045,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -796,7 +906,62 @@
     "mpiw_95": 0.2133852391028694,
     "gaussian_nll": -1.3760309045087267,
     "error_sigma_spearman": 0.678369884648674,
-    "latency_ms": 11.593999981414527,
+    "latency_ms": 8.694799966178834,
+    "validity_flag": "VALID",
+    "provenance": {
+      "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
+      "source_type": "SYNTHETIC_ANALYTICAL_BASELINE",
+      "solver": "phi_flow.reference.generate_analytical_urban_flow",
+      "solver_version": "0.1.0",
+      "geometry_name": "isolated_building_1_1_2",
+      "boundary_conditions": {
+        "u_ref_mps": 8.0,
+        "z_ref_m": 20.0,
+        "z0_m": 0.5,
+        "wind_dir_deg_toward": 0.0,
+        "gust_amplitude_mps": 1.5,
+        "abl_profile": "neutral_log_law"
+      },
+      "mesh_info": {
+        "nx": 28,
+        "ny": 18,
+        "nz": 12,
+        "n_solid": 20,
+        "n_fluid": 6028
+      },
+      "seed": 999,
+      "is_synthetic": true,
+      "notes": "Analytical canonical urban-flow baseline for CPU-first testing and benchmarking. NOT a converged Navier-Stokes CFD solution."
+    }
+  },
+  {
+    "method_name": "gappy_pod_fault_aware",
+    "placement_strategy": "rooftop_perimeter",
+    "fault_scenario": "noisy",
+    "n_sensors_total": 32,
+    "n_sensors_used": 32,
+    "n_eval_points": 5996,
+    "rmse_speed": 0.15496610880046024,
+    "mae_speed": 0.10550195775812107,
+    "nrmse_speed": 0.015947011098878264,
+    "rmse_u": 0.14340573003773377,
+    "rmse_v": 0.050386919216790824,
+    "rmse_w": 0.030173661377786154,
+    "cosine_similarity": 0.9996114165625268,
+    "region_rmse": {
+      "wake_low_speed_q25": 0.22296639013390562,
+      "mid_shear_layer": 0.13404202603342555,
+      "freestream_high_q75": 0.10184374525111738
+    },
+    "div_residual_norm": 0.35322625984051853,
+    "wall_penetration_mps": 0.0,
+    "picp_90": 0.9265621525461418,
+    "picp_95": 0.951189682010229,
+    "mpiw_90": 0.18511470859710835,
+    "mpiw_95": 0.22057561484000995,
+    "gaussian_nll": -1.3884448481587073,
+    "error_sigma_spearman": 0.678369884648674,
+    "latency_ms": 9.557499957736582,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -851,7 +1016,7 @@
     "mpiw_95": 2.5102580213818935,
     "gaussian_nll": 0.5291476983062808,
     "error_sigma_spearman": 0.46746436125374125,
-    "latency_ms": 43.12190000200644,
+    "latency_ms": 39.836599957197905,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -906,7 +1071,7 @@
     "mpiw_95": 0.32576359976879693,
     "gaussian_nll": -1.403214232929872,
     "error_sigma_spearman": 0.6919293597901481,
-    "latency_ms": 11.513400007970631,
+    "latency_ms": 9.025399980600923,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -961,7 +1126,7 @@
     "mpiw_95": 3.3279050554314535,
     "gaussian_nll": 0.8353777552915781,
     "error_sigma_spearman": 0.4606212402393358,
-    "latency_ms": 47.145099961198866,
+    "latency_ms": 36.96999995736405,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1016,7 +1181,7 @@
     "mpiw_95": 0.26390820184040276,
     "gaussian_nll": -1.1502371172630999,
     "error_sigma_spearman": 0.45446478763035014,
-    "latency_ms": 18.854099966119975,
+    "latency_ms": 11.586999986320734,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1071,7 +1236,7 @@
     "mpiw_95": 2.726088693206466,
     "gaussian_nll": 1.0500673867217827,
     "error_sigma_spearman": 0.3307682794789582,
-    "latency_ms": 28.834400000050664,
+    "latency_ms": 26.592599984724075,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1126,7 +1291,7 @@
     "mpiw_95": 1.949511500565268,
     "gaussian_nll": 2.3141616587098826,
     "error_sigma_spearman": 0.5129260624919789,
-    "latency_ms": 17.574099998455495,
+    "latency_ms": 13.651899993419647,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1181,7 +1346,7 @@
     "mpiw_95": 3.195747270077387,
     "gaussian_nll": 0.627441736924276,
     "error_sigma_spearman": 0.12040300751676833,
-    "latency_ms": 634.9456000025384,
+    "latency_ms": 529.941700049676,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1236,7 +1401,7 @@
     "mpiw_95": 0.3140196279779129,
     "gaussian_nll": -1.4171900826766415,
     "error_sigma_spearman": 0.6859397432961258,
-    "latency_ms": 10.268300015013665,
+    "latency_ms": 6.954300042707473,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1291,7 +1456,62 @@
     "mpiw_95": 0.3140196279779129,
     "gaussian_nll": -1.4171900826766415,
     "error_sigma_spearman": 0.6859397432961258,
-    "latency_ms": 12.507199950050563,
+    "latency_ms": 7.372899970505387,
+    "validity_flag": "DEGRADED",
+    "provenance": {
+      "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
+      "source_type": "SYNTHETIC_ANALYTICAL_BASELINE",
+      "solver": "phi_flow.reference.generate_analytical_urban_flow",
+      "solver_version": "0.1.0",
+      "geometry_name": "isolated_building_1_1_2",
+      "boundary_conditions": {
+        "u_ref_mps": 8.0,
+        "z_ref_m": 20.0,
+        "z0_m": 0.5,
+        "wind_dir_deg_toward": 0.0,
+        "gust_amplitude_mps": 1.5,
+        "abl_profile": "neutral_log_law"
+      },
+      "mesh_info": {
+        "nx": 28,
+        "ny": 18,
+        "nz": 12,
+        "n_solid": 20,
+        "n_fluid": 6028
+      },
+      "seed": 999,
+      "is_synthetic": true,
+      "notes": "Analytical canonical urban-flow baseline for CPU-first testing and benchmarking. NOT a converged Navier-Stokes CFD solution."
+    }
+  },
+  {
+    "method_name": "gappy_pod_fault_aware",
+    "placement_strategy": "rooftop_perimeter",
+    "fault_scenario": "drop30",
+    "n_sensors_total": 16,
+    "n_sensors_used": 11,
+    "n_eval_points": 6017,
+    "rmse_speed": 0.1657526517092897,
+    "mae_speed": 0.07329252752505552,
+    "nrmse_speed": 0.017057015865837473,
+    "rmse_u": 0.14268312206046233,
+    "rmse_v": 0.07845299813526563,
+    "rmse_w": 0.03099347207604071,
+    "cosine_similarity": 0.9995983431562925,
+    "region_rmse": {
+      "wake_low_speed_q25": 0.2562114389942709,
+      "mid_shear_layer": 0.1383799442713891,
+      "freestream_high_q75": 0.07685023316808996
+    },
+    "div_residual_norm": 0.3420757884095236,
+    "wall_penetration_mps": 0.0,
+    "picp_90": 0.9516924270123539,
+    "picp_95": 0.966650047088804,
+    "mpiw_90": 0.26943908154243396,
+    "mpiw_95": 0.32105331620352023,
+    "gaussian_nll": -1.411434962538457,
+    "error_sigma_spearman": 0.6859397432961258,
+    "latency_ms": 10.73699997505173,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1346,7 +1566,7 @@
     "mpiw_95": 14.605685445026293,
     "gaussian_nll": 2.5675425045676596,
     "error_sigma_spearman": 0.6530414122592632,
-    "latency_ms": 40.15909996815026,
+    "latency_ms": 31.33160003926605,
     "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1401,7 +1621,7 @@
     "mpiw_95": 6.901568586554715,
     "gaussian_nll": 10.611220900493603,
     "error_sigma_spearman": 0.5443346536978464,
-    "latency_ms": 16.39679999789223,
+    "latency_ms": 14.535499969497323,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1456,7 +1676,7 @@
     "mpiw_95": 19.762194615068392,
     "gaussian_nll": 3.1903540816967535,
     "error_sigma_spearman": 0.33879008710455305,
-    "latency_ms": 807.9447000054643,
+    "latency_ms": 778.0450999853201,
     "validity_flag": "ABSTAIN",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1511,7 +1731,7 @@
     "mpiw_95": 0.27374828378041,
     "gaussian_nll": 28.206082341411044,
     "error_sigma_spearman": 0.8526093116118578,
-    "latency_ms": 12.65729998704046,
+    "latency_ms": 12.351399986073375,
     "validity_flag": "VALID",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
@@ -1566,8 +1786,63 @@
     "mpiw_95": 0.28643764962249507,
     "gaussian_nll": 27.21068897748193,
     "error_sigma_spearman": 0.5525091335949147,
-    "latency_ms": 13.263800006825477,
+    "latency_ms": 18.655599968042225,
     "validity_flag": "VALID",
+    "provenance": {
+      "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
+      "source_type": "SYNTHETIC_ANALYTICAL_BASELINE",
+      "solver": "phi_flow.reference.generate_analytical_urban_flow",
+      "solver_version": "0.1.0",
+      "geometry_name": "isolated_building_1_1_2",
+      "boundary_conditions": {
+        "u_ref_mps": 8.0,
+        "z_ref_m": 20.0,
+        "z0_m": 0.5,
+        "wind_dir_deg_toward": 0.0,
+        "gust_amplitude_mps": 1.5,
+        "abl_profile": "neutral_log_law"
+      },
+      "mesh_info": {
+        "nx": 28,
+        "ny": 18,
+        "nz": 12,
+        "n_solid": 20,
+        "n_fluid": 6028
+      },
+      "seed": 999,
+      "is_synthetic": true,
+      "notes": "Analytical canonical urban-flow baseline for CPU-first testing and benchmarking. NOT a converged Navier-Stokes CFD solution."
+    }
+  },
+  {
+    "method_name": "gappy_pod_fault_aware",
+    "placement_strategy": "rooftop_perimeter",
+    "fault_scenario": "stuck_spike",
+    "n_sensors_total": 16,
+    "n_sensors_used": 11,
+    "n_eval_points": 6012,
+    "rmse_speed": 0.20743932402821572,
+    "mae_speed": 0.07771397289372314,
+    "nrmse_speed": 0.02134684304992974,
+    "rmse_u": 0.15167077528623718,
+    "rmse_v": 0.13818008031247453,
+    "rmse_w": 0.030550196107274028,
+    "cosine_similarity": 0.9995027103371277,
+    "region_rmse": {
+      "wake_low_speed_q25": 0.2750016990010543,
+      "mid_shear_layer": 0.1873805561069137,
+      "freestream_high_q75": 0.1621331391744625
+    },
+    "div_residual_norm": 0.35107318200841714,
+    "wall_penetration_mps": 0.0,
+    "picp_90": 0.963517409625194,
+    "picp_95": 0.9772676868485252,
+    "mpiw_90": 0.3221449443652515,
+    "mpiw_95": 0.3838556088247875,
+    "gaussian_nll": -1.1650335193289671,
+    "error_sigma_spearman": 0.8073137527284476,
+    "latency_ms": 10.201699973549694,
+    "validity_flag": "DEGRADED",
     "provenance": {
       "case_id": "aij_isolated_test_u8.0_d0_gust1.5",
       "source_type": "SYNTHETIC_ANALYTICAL_BASELINE",

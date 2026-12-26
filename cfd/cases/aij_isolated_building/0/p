@@ -13,7 +13,7 @@ boundaryField
 {
     inlet           { type zeroGradient; }
     outlet          { type fixedValue; value uniform 0; }
-    sides           { type symmetryPlane; }
+    sides           { type symmetry; }
     top             { type symmetryPlane; }
     ground          { type zeroGradient; }
     building        { type zeroGradient; }

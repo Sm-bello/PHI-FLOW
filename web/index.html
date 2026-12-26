@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PHI-FLOW — Interactive Urban Airflow Digital Twin</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --border: #253152;
+      --text: #e6ecf8;
+      --muted: #93a4c6;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    header {
+      padding: 14px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      background: #0e1529;
+    }
+    .title { font-weight: 700; font-size: 1.05rem; letter-spacing: 0.02em; }
+    .badge {
+      font-size: 0.72rem; padding: 4px 10px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    main { display: grid; grid-template-columns: 310px 1fr; min-height: calc(100vh - 58px); }
+    aside {
+      padding: 16px; border-right: 1px solid var(--border); background: var(--panel);
+      display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+    }
+    label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    select, button {
+      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f162b; color: var(--text); font-size: 0.88rem; cursor: pointer;
+    }
+    button.primary { background: #0284c7; border-color: #0ea5e9; font-weight: 600; }
+    button.primary:hover { background: #0369a1; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metrics {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: #0f162b; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .metric-val { font-size: 1.05rem; font-weight: 700; }
+    .metric-lbl { font-size: 0.7rem; color: var(--muted); }
+    .status-pill {
+      display: inline-block; padding: 3px 9px; border-radius: 999px; font-weight: 700; font-size: 0.78rem;
+    }
+    .VALID { background: rgba(34,197,94,0.16); color: #86efac; }
+    .DEGRADED { background: rgba(245,158,11,0.18); color: #fde68a; }
+    .ABSTAIN { background: rgba(239,68,68,0.2); color: #fca5a5; }
+    .content { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .canvases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    canvas { width: 100%; height: auto; border-radius: 6px; background: #090e1c; display: block; cursor: crosshair; }
+    .hint { font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+    .traj { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+    .wp {
+      font-size: 0.7rem; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--border);
+    }
+    .wp.CLEAR { background: rgba(34,197,94,0.15); color: #86efac; }
+    .wp.CAUTION_EXCEEDANCE { background: rgba(245,158,11,0.2); color: #fde68a; }
+    .wp.DEGRADED { background: rgba(56,189,248,0.15); color: #7dd3fc; }
+    .wp.ABSTAIN { background: rgba(239,68,68,0.2); color: #fca5a5; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="title">PHI-FLOW &middot; Urban Airflow Digital Twin Console <span style="color:#93a4c6;font-weight:400;">v0.2</span></div>
+  <div class="badge">Precomputed Reference + Live Sparse Reconstruction (NOT live CFD)</div>
+</header>
+<main>
+  <aside>
+    <div>
+      <label>Canonical Case</label>
+      <select id="caseSelect"></select>
+    </div>
+    <div>
+      <label>Reconstructor</label>
+      <select id="methodSelect">
+        <option value="gappy_pod_fault_aware" selected>gappy_pod_fault_aware (Huber-IRLS + Conformal)</option>
+        <option value="gappy_pod">gappy_pod (plain Bayesian ridge)</option>
+        <option value="rbf">rbf (thin-plate spline)</option>
+        <option value="idw">idw (inverse distance baseline)</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="injectFaultBtn">Inject Stuck+Spike</button>
+      <button id="resetSensorsBtn">Reset All OK</button>
+    </div>
+    <button class="primary" id="runBtn">Reconstruct &amp; Evaluate Corridor</button>
+
+    <div class="card" style="padding:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="metric-lbl">SYSTEM VALIDITY</span>
+        <span id="validityPill" class="status-pill VALID">VALID</span>
+      </div>
+      <div class="metrics">
+        <div><div class="metric-val" id="mNrmse">—</div><div class="metric-lbl">NRMSE</div></div>
+        <div><div class="metric-val" id="mWake">—</div><div class="metric-lbl">Wake RMSE (m/s)</div></div>
+        <div><div class="metric-val" id="mPicp">—</div><div class="metric-lbl">PICP@95</div></div>
+        <div><div class="metric-val" id="mLat">—</div><div class="metric-lbl">Latency (ms)</div></div>
+        <div><div class="metric-val" id="mUsed">—</div><div class="metric-lbl">Sensors Used</div></div>
+        <div><div class="metric-val" id="mFlagged">—</div><div class="metric-lbl">Faults Flagged</div></div>
+      </div>
+    </div>
+
+    <div class="hint">
+      <strong>Interactive Fault Test:</strong> Click any sensor dot on the <em>Reconstructed Speed</em> plot to cycle:<br/>
+      <span style="color:#22c55e;">● OK</span> &rarr;
+      <span style="color:#94a3b8;">● DROPOUT</span> &rarr;
+      <span style="color:#f59e0b;">● STUCK (0 m/s)</span> &rarr;
+      <span style="color:#ef4444;">● SPIKE (+15 m/s)</span>.<br/><br/>
+      Coordinate contract: local <strong>ENU (m)</strong>; reference WGS84 origin stored for future CesiumJS 3D Tiles overlay.
+    </div>
+  </aside>
+
+  <section class="content">
+    <div class="canvases">
+      <div class="card">
+        <h3>Reconstructed Speed |u&#770;| (m/s) &mdash; click sensors</h3>
+        <canvas id="cRecon" width="420" height="270"></canvas>
+      </div>
+      <div class="card">
+        <h3>Vector Error ||u&#770; &minus; u|| (m/s)</h3>
+        <canvas id="cErr" width="420" height="270"></canvas>
+      </div>
+      <div class="card">
+        <h3>Predicted Uncertainty &sigma; (m/s)</h3>
+        <canvas id="cSig" width="420" height="270"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Approach Corridor Kinematic Exposure (z = 14 m, gust limit = 12 m/s, conservative p95 = V_rel + 1.645 &sigma;)</h3>
+      <div id="trajStrip" class="traj"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+let state = {
+  caseId: "aij_isolated",
+  slice: null,
+  faults: {},
+};
+
+const COLOR_HEALTH = { OK: "#22c55e", DROPOUT: "#94a3b8", STUCK: "#f59e0b", SPIKE: "#ef4444" };
+const CYCLE = ["OK", "DROPOUT", "STUCK", "SPIKE"];
+
+function colorRamp(t, mode) {
+  t = Math.max(0, Math.min(1, t));
+  if (mode === "viridis") {
+    const r = Math.round(68 + 185 * Math.pow(t, 1.4));
+    const g = Math.round(1 + 215 * Math.pow(t, 0.8));
+    const b = Math.round(84 + 120 * Math.sin(t * Math.PI) - 60 * t);
+    return `rgb(${r},${g},${Math.max(20,b)})`;
+  }
+  const r = Math.round(25 + 230 * Math.pow(t, 0.7));
+  const g = Math.round(12 + 190 * Math.pow(t, 1.8));
+  const b = Math.round(45 + 140 * Math.sin(t * Math.PI * 0.9));
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawGrid(canvasId, mat, solid, vmax, mode, sensors = null) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext("2d");
+  const nx = mat.length, ny = mat[0].length;
+  const cw = canvas.width / nx, ch = canvas.height / ny;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const py = canvas.height - (j + 1) * ch;
+      if (solid[i][j] === 1) {
+        ctx.fillStyle = "#e2e8f0";
+      } else {
+        ctx.fillStyle = colorRamp(mat[i][j] / Math.max(vmax, 1e-3), mode);
+      }
+      ctx.fillRect(i * cw, py, cw + 0.6, ch + 0.6);
+    }
+  }
+  if (sensors && state.slice) {
+    const x0 = state.slice.x[0], x1 = state.slice.x[state.slice.x.length - 1];
+    const y0 = state.slice.y[0], y1 = state.slice.y[state.slice.y.length - 1];
+    for (const s of sensors) {
+      const px = ((s.x - x0) / (x1 - x0)) * canvas.width;
+      const py = canvas.height - ((s.y - y0) / (y1 - y0)) * canvas.height;
+      const st = state.faults[s.id] || "OK";
+      ctx.beginPath();
+      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = COLOR_HEALTH[st] || "#fff";
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#0b1020";
+      ctx.stroke();
+    }
+  }
+}
+
+async function loadCases() {
+  const res = await fetch("/v1/cases");
+  const data = await res.json();
+  const sel = document.getElementById("caseSelect");
+  sel.innerHTML = "";
+  for (const c of data.cases) {
+    const opt = document.createElement("option");
+    opt.value = c.case_id;
+    opt.textContent = `${c.case_id} (${c.source_type})`;
+    sel.appendChild(opt);
+  }
+  state.caseId = data.cases[0].case_id;
+  await loadSlice();
+}
+
+async function loadSlice() {
+  const res = await fetch(`/v1/cases/${state.caseId}/field?z_m=10.0`);
+  state.slice = await res.json();
+  state.faults = {};
+  for (const s of state.slice.sensors) state.faults[s.id] = "OK";
+  await runRecon();
+}
+
+async function runRecon() {
+  const method = document.getElementById("methodSelect").value;
+  const r = await fetch("/v1/reconstruct", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ case_id: state.caseId, method, sensor_faults: state.faults, slice_z_m: 10.0 }),
+  });
+  const out = await r.json();
+  const m = out.metrics;
+  document.getElementById("mNrmse").textContent = m.nrmse_speed.toFixed(3);
+  document.getElementById("mWake").textContent = m.wake_rmse.toFixed(3);
+  document.getElementById("mPicp").textContent = (m.picp_95 * 100).toFixed(1) + "%";
+  document.getElementById("mLat").textContent = out.latency_ms.toFixed(1);
+  document.getElementById("mUsed").textContent = `${out.n_sensors_used}/${state.slice.sensors.length}`;
+  document.getElementById("mFlagged").textContent = out.notes.n_flagged_faults ?? out.notes.n_rejected_outliers ?? 0;
+
+  const pill = document.getElementById("validityPill");
+  pill.textContent = out.validity_flag;
+  pill.className = `status-pill ${out.validity_flag}`;
+
+  drawGrid("cRecon", out.recon_speed, state.slice.solid_mask, 10.0, "viridis", state.slice.sensors);
+  drawGrid("cErr", out.error_mag, state.slice.solid_mask, 4.0, "magma");
+  drawGrid("cSig", out.sigma_speed, state.slice.solid_mask, 2.0, "magma");
+
+  const tr = await fetch("/v1/exposure/trajectory", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ case_id: state.caseId, method, gust_limit_mps: 12.0 }),
+  });
+  const exp = await tr.json();
+  const strip = document.getElementById("trajStrip");
+  strip.innerHTML = "";
+  for (const w of exp.waypoints) {
+    const el = document.createElement("div");
+    el.className = `wp ${w.flag}`;
+    el.textContent = `x=${w.x.toFixed(0)}m · ${w.flag} ${w.rel_speed_p95 ? `(p95 ${w.rel_speed_p95.toFixed(1)})` : ""}`;
+    strip.appendChild(el);
+  }
+}
+
+document.getElementById("cRecon").addEventListener("click", (ev) => {
+  if (!state.slice) return;
+  const rect = ev.target.getBoundingClientRect();
+  const cx = (ev.clientX - rect.left) * (ev.target.width / rect.width);
+  const cy = (ev.clientY - rect.top) * (ev.target.height / rect.height);
+  const x0 = state.slice.x[0], x1 = state.slice.x[state.slice.x.length - 1];
+  const y0 = state.slice.y[0], y1 = state.slice.y[state.slice.y.length - 1];
+  let best = null, bestD = 18;
+  for (const s of state.slice.sensors) {
+    const px = ((s.x - x0) / (x1 - x0)) * ev.target.width;
+    const py = ev.target.height - ((s.y - y0) / (y1 - y0)) * ev.target.height;
+    const d = Math.hypot(cx - px, cy - py);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  if (best) {
+    const cur = state.faults[best.id] || "OK";
+    state.faults[best.id] = CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length];
+    runRecon();
+  }
+});
+
+document.getElementById("caseSelect").addEventListener("change", (e) => { state.caseId = e.target.value; loadSlice(); });
+document.getElementById("methodSelect").addEventListener("change", runRecon);
+document.getElementById("runBtn").addEventListener("click", runRecon);
+document.getElementById("resetSensorsBtn").addEventListener("click", () => {
+  for (const s of state.slice.sensors) state.faults[s.id] = "OK";
+  runRecon();
+});
+document.getElementById("injectFaultBtn").addEventListener("click", () => {
+  const ids = state.slice.sensors.map(s => s.id);
+  for (const id of ids) state.faults[id] = "OK";
+  if (ids.length >= 4) {
+    state.faults[ids[1]] = "STUCK";
+    state.faults[ids[4]] = "STUCK";
+    state.faults[ids[7]] = "SPIKE";
+    state.faults[ids[10]] = "SPIKE";
+  }
+  runRecon();
+});
+
+loadCases();
+</script>
+</body>
+</html>

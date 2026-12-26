@@ -1,0 +1,40 @@
+/*---------------------------------------------------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  2406                                  |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+Build  : _1653fa08-20260127 OPENFOAM=2406 patch=260127 version=2406
+Arch   : "LSB;label=32;scalar=64"
+Exec   : postProcess -func sampleDict -latestTime
+Date   : Dec 26 2026
+Time   : 12:12:58
+Host   : SMBello
+PID    : 120388
+I/O    : uncollated
+Case   : /home/sani/phi_flow_runs/aij_isolated_building
+nProcs : 1
+trapFpe: Floating point exception trapping enabled (FOAM_SIGFPE).
+fileModificationChecking : Monitoring run-time modified files using timeStampMaster (fileModificationSkew 5, maxFileModificationPolls 20)
+allowSystemOperations : Allowing user-supplied system call operations
+
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+Create time
+
+Create mesh for time = 306
+
+Sampled set:
+    wake_centerline_z10 -> csv
+    leeward_vertical_x20 -> csv
+
+Time = 306
+
+Reading fields:
+    volScalarField: k p
+    volVectorField: U
+
+Executing functionObjects
+
+End
+

@@ -481,3 +481,206 @@ class GappyPODReconstructor(BaseReconstructor):
                 "n_rejected_outliers": n_rej,
             },
         )
+
+
+class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
+    """Fault-aware Gappy POD with Huber-IRLS + modal innovation gating + conformal UQ.
+
+    Specifically addresses the failure mode exposed in PHI-FLOW Foundation Benchmark
+    v0.1.0, where speed-only MAD gating missed stuck-at-zero sensors inside/near the
+    building wake and left Gappy POD overconfident (`PICP@95 = 0.39`, `VALID`).
+
+    Algorithm:
+      1. Iteratively Reweighted Least Squares (Huber-IRLS) using the POD spatial prior
+         to resist both spike outliers and spatially inconsistent stuck-at-zero sensors.
+      2. Per-sensor modal innovation z-score check: flags sensors contradicting the
+         physics-informed POD consensus even if their raw speed looks plausible globally.
+      3. Refit Bayesian ridge POD strictly on the consistent sensor subset.
+      4. Innovation-adaptive + optional split-conformal uncertainty scaling so coverage
+         stays calibrated and `validity_flag` downgrades to `DEGRADED`/`ABSTAIN` cleanly.
+    """
+
+    def __init__(
+        self,
+        n_modes: int = 8,
+        ridge: float = 0.15,
+        innov_thresh: float = 3.2,
+        irls_iters: int = 10,
+        huber_delta: float = 1.5,
+        conformal_scale: float = 1.0,
+    ) -> None:
+        super().__init__(n_modes=n_modes, ridge=ridge, robust_gating=False)
+        self.name = "gappy_pod_fault_aware"
+        self.innov_thresh = innov_thresh
+        self.irls_iters = irls_iters
+        self.huber_delta = huber_delta
+        self.conformal_scale = conformal_scale
+
+    def calibrate_conformal(
+        self,
+        cal_fields: Sequence[FlowField],
+        cal_obs: Sequence[SensorObservation],
+        target_coverage: float = 0.95,
+    ) -> float:
+        """Compute a finite-sample split-conformal multiplier for component-wise sigma."""
+        if len(cal_fields) != len(cal_obs) or len(cal_fields) == 0:
+            raise ValueError("cal_fields and cal_obs must be non-empty and equal length.")
+        z_nom = 1.9600 if target_coverage >= 0.94 else 1.6449
+        scores: list[np.ndarray] = []
+        prev_scale = self.conformal_scale
+        self.conformal_scale = 1.0
+        for fld, ob in zip(cal_fields, cal_obs):
+            res = self.reconstruct(fld, ob)
+            mask = fld.fluid_mask
+            e = np.concatenate(
+                [
+                    np.abs(res.u_hat[mask] - fld.u[mask]),
+                    np.abs(res.v_hat[mask] - fld.v[mask]),
+                    np.abs(res.w_hat[mask] - fld.w[mask]),
+                ]
+            )
+            s = np.maximum(
+                np.concatenate([res.sigma_u[mask], res.sigma_v[mask], res.sigma_w[mask]]),
+                1e-4,
+            )
+            scores.append(e / (z_nom * s))
+        all_scores = np.concatenate(scores)
+        n = len(all_scores)
+        q_level = min(1.0, np.ceil((n + 1) * target_coverage) / n)
+        self.conformal_scale = float(max(1.0, np.quantile(all_scores, q_level)))
+        _ = prev_scale
+        return self.conformal_scale
+
+    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+        if self.modes_ is None or self.mean_vec_ is None or self._fluid_xyz is None or self.trunc_var_ is None:
+            raise RuntimeError("FaultAwareGappyPODReconstructor must be fit() before reconstruct().")
+
+        t0 = time.perf_counter()
+        pts, vals, stds, _ = _filter_active_sensors(obs, robust_gating=False)
+        shape = template.shape
+        fluid = template.fluid_mask
+        n_f = self.n_fluid_
+        r = self.modes_.shape[1]
+
+        if len(pts) == 0:
+            return super().reconstruct(template, obs)
+
+        tree = cKDTree(self._fluid_xyz)
+        _, idx = tree.query(pts)
+        n_act = len(pts)
+        row_u, row_v, row_w = idx, idx + n_f, idx + 2 * n_f
+        row_idx = np.concatenate([row_u, row_v, row_w])
+        m_mat = self.modes_[row_idx, :]  # (3*n_act, r)
+        y_vec = np.concatenate([vals[:, 0], vals[:, 1], vals[:, 2]])
+        rhs = y_vec - self.mean_vec_[row_idx]
+
+        s_var = (self.singular_values_**2) / max(len(self.singular_values_), 1)
+        obs_var = max(float(np.mean(stds**2)) if stds.size else 0.09, 1e-3)
+        obs_std = np.sqrt(obs_var)
+        trunc_sensor = np.maximum(self.trunc_var_[row_idx], 1e-4)
+        expected_std = np.sqrt(obs_var + trunc_sensor)
+        prior_prec = np.diag(self.ridge * (obs_var / np.maximum(s_var, 1e-4)))
+
+        # Step 1: Huber-IRLS modal fit (resistant to both spikes & stuck-at-zero sensors)
+        w_sensor = np.ones(n_act, dtype=np.float64)
+        a_hat = np.zeros(r, dtype=np.float64)
+        for _ in range(self.irls_iters):
+            w_vec = np.tile(w_sensor, 3)
+            wm = m_mat * w_vec[:, None]
+            gram = wm.T @ m_mat + prior_prec
+            a_hat = np.linalg.solve(gram, wm.T @ rhs)
+            resid_vec = rhs - m_mat @ a_hat
+            resid_mat = resid_vec.reshape(3, n_act).T  # (n_act, 3)
+            # Sensor-level normalized innovation (vector magnitude / expected scale)
+            scale_mat = expected_std.reshape(3, n_act).T
+            norm_innov = np.sqrt(np.sum((resid_mat / scale_mat) ** 2, axis=1))
+            delta = self.huber_delta * np.sqrt(3.0)
+            w_sensor = np.where(norm_innov <= delta, 1.0, delta / np.maximum(norm_innov, 1e-6))
+
+        # Step 2: Innovation-residual consistency gating (per sensor)
+        resid_vec = rhs - m_mat @ a_hat
+        resid_mat = resid_vec.reshape(3, n_act).T
+        scale_mat = expected_std.reshape(3, n_act).T
+        sensor_z = np.sqrt(np.sum((resid_mat / scale_mat) ** 2, axis=1))
+        # Ensure we use leave-in innovation relative to robust noise floor
+        clean_mask = sensor_z <= self.innov_thresh
+        min_keep = min(n_act, max(3, min(r, n_act)))
+        if int(clean_mask.sum()) < min_keep:
+            # Keep the lowest-innovation sensors if too many were flagged
+            order = np.argsort(sensor_z)
+            clean_mask = np.zeros(n_act, dtype=bool)
+            clean_mask[order[:min_keep]] = True
+
+        flagged_ids = [
+            obs.network.sensor_ids[int(orig_i)]
+            for orig_i, ok in zip(np.flatnonzero(obs.usable_mask), clean_mask)
+            if not ok
+        ]
+        n_flagged = len(flagged_ids)
+
+        # Step 3: Refit Bayesian ridge Gappy POD strictly on consistent sensor subset
+        clean_pts = pts[clean_mask]
+        clean_idx = idx[clean_mask]
+        c_rows = np.concatenate([clean_idx, clean_idx + n_f, clean_idx + 2 * n_f])
+        c_y = np.concatenate([vals[clean_mask, 0], vals[clean_mask, 1], vals[clean_mask, 2]])
+        c_m = self.modes_[c_rows, :]
+        c_rhs = c_y - self.mean_vec_[c_rows]
+        gram_c = c_m.T @ c_m + prior_prec
+        cov_a = obs_var * np.linalg.inv(gram_c)
+        a_final = np.linalg.solve(gram_c, c_m.T @ c_rhs)
+
+        rec_vec = self.mean_vec_ + self.modes_ @ a_final
+        epistemic_var = np.sum((self.modes_ @ cov_a) * self.modes_, axis=1)
+
+        # Step 4: Innovation-adaptive + conformal uncertainty inflation
+        clean_z = sensor_z[clean_mask]
+        # Expected median of chi_3 distribution is ~1.538
+        innov_ratio = float(np.median(clean_z) / 1.538) if clean_z.size else 1.0
+        # Extra conservative factor proportional to fraction of flagged/corrupted sensors
+        fault_frac = (obs.network.n_sensors - int(clean_mask.sum())) / max(obs.network.n_sensors, 1)
+        adaptive_mult = float(
+            max(1.0, innov_ratio, 1.0 + 0.65 * (n_flagged / max(n_act, 1))) * self.conformal_scale
+        )
+        var_vec = np.maximum((epistemic_var + self.trunc_var_) * (adaptive_mult**2), 1e-4)
+
+        u_hat = np.zeros(shape, dtype=np.float64)
+        v_hat = np.zeros(shape, dtype=np.float64)
+        w_hat = np.zeros(shape, dtype=np.float64)
+        su = np.zeros(shape, dtype=np.float64)
+        sv = np.zeros(shape, dtype=np.float64)
+        sw = np.zeros(shape, dtype=np.float64)
+        u_hat[fluid], v_hat[fluid], w_hat[fluid] = rec_vec[:n_f], rec_vec[n_f : 2 * n_f], rec_vec[2 * n_f :]
+        sd = np.sqrt(var_vec)
+        su[fluid], sv[fluid], sw[fluid] = sd[:n_f], sd[n_f : 2 * n_f], sd[2 * n_f :]
+
+        latency_ms = (time.perf_counter() - t0) * 1e3
+        result = _finalize_result(
+            self.name,
+            template,
+            obs,
+            u_hat,
+            v_hat,
+            w_hat,
+            su,
+            sv,
+            sw,
+            clean_pts,
+            latency_ms,
+            notes={
+                "n_modes": r,
+                "ridge": self.ridge,
+                "n_flagged_faults": n_flagged,
+                "flagged_sensor_ids": flagged_ids,
+                "innov_ratio": round(innov_ratio, 3),
+                "uncertainty_multiplier": round(adaptive_mult, 3),
+                "conformal_scale": round(self.conformal_scale, 3),
+                "obs_std_mps": round(obs_std, 4),
+            },
+        )
+        # Enforce honest fault-aware validity downgrading
+        if n_flagged > 0 or fault_frac > 0.2:
+            if fault_frac >= 0.5 or adaptive_mult >= 2.2:
+                result.validity_flag = ValidityFlag.ABSTAIN
+            elif result.validity_flag == ValidityFlag.VALID:
+                result.validity_flag = ValidityFlag.DEGRADED
+        return result

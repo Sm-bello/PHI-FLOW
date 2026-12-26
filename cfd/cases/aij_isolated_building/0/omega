@@ -19,11 +19,12 @@ boundaryField
         Uref            8.0;
         Zref            20.0;
         z0              uniform 0.5;
+        d               uniform 0.0;
         zGround         uniform 0.0;
         value           $internalField;
     }
     outlet          { type inletOutlet; inletValue $internalField; value $internalField; }
-    sides           { type symmetryPlane; }
+    sides           { type symmetry; }
     top             { type symmetryPlane; }
     ground          { type omegaWallFunction; value $internalField; }
     building        { type omegaWallFunction; value $internalField; }

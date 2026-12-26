@@ -1,4 +1,5 @@
 /*--------------------------------*- C++ -*----------------------------------*\
+\*---------------------------------------------------------------------------*/
 FoamFile
 {
     version     2.0;
@@ -20,6 +21,7 @@ boundaryField
         Uref            8.0;
         Zref            20.0;
         z0              uniform 0.5;
+        d               uniform 0.0;
         zGround         uniform 0.0;
         value           $internalField;
     }
@@ -31,7 +33,7 @@ boundaryField
     }
     sides
     {
-        type            symmetryPlane;
+        type            symmetry;
     }
     top
     {

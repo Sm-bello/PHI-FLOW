@@ -26,6 +26,7 @@ from phi_flow.contracts import ValidationReport, save_flow_field_npz
 from phi_flow.exposure import query_trajectory_exposure
 from phi_flow.geometry import make_isolated_building
 from phi_flow.reconstruction import (
+    FaultAwareGappyPODReconstructor,
     GappyPODReconstructor,
     GPReconstructor,
     IDWReconstructor,
@@ -115,7 +116,7 @@ def _plot_summary(
     scenarios = ["noisy", "drop30", "stuck_spike"]
     x_pos = np.arange(len(scenarios))
     width = 0.2
-    methods_plot = ["idw", "rbf", "gp", "gappy_pod_robust"]
+    methods_plot = ["idw", "rbf", "gp", "gappy_pod_fault_aware"]
     for idx, method in enumerate(methods_plot):
         vals = []
         for sc in scenarios:
@@ -169,12 +170,20 @@ def main() -> None:
     # 3. Fit offline Gappy-POD models strictly on training library
     pod_plain = GappyPODReconstructor(n_modes=6, ridge=0.15, robust_gating=False).fit(train_snaps)
     pod_robust = GappyPODReconstructor(n_modes=6, ridge=0.15, robust_gating=True).fit(train_snaps)
+    pod_fault = FaultAwareGappyPODReconstructor(n_modes=6, ridge=0.15, innov_thresh=3.0).fit(train_snaps)
+    # Split-conformal calibration on held-apart noisy snapshots
+    net_cal = place_sensors(truth, n_sensors=16, strategy="rooftop_perimeter", geometry=geom, seed=7)
+    cal_fields = train_snaps[::4]
+    cal_obs = [sample_virtual_sensors(f, net_cal, noise_std_mps=0.25, seed=70 + i) for i, f in enumerate(cal_fields)]
+    conf_scale = pod_fault.calibrate_conformal(cal_fields, cal_obs, target_coverage=0.95)
+    print(f"Calibrated split-conformal scale for fault-aware GappyPOD: {conf_scale:.3f}")
     methods = [
         IDWReconstructor(power=2.0, eps_m=2.0),
         RBFReconstructor(smoothing=0.5),
         GPReconstructor(length_scale_init=22.0, seed=0),
         pod_plain,
         pod_robust,
+        pod_fault,
     ]
 
     reports: list[ValidationReport] = []

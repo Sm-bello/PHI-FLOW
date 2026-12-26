@@ -16,7 +16,9 @@ from phi_flow.contracts import (
 )
 from phi_flow.exposure import query_trajectory_exposure
 from phi_flow.geometry import make_building_cluster, make_isolated_building, make_urban_canyon
+from phi_flow.api import PhiFlowService
 from phi_flow.reconstruction import (
+    FaultAwareGappyPODReconstructor,
     GappyPODReconstructor,
     GPReconstructor,
     IDWReconstructor,
@@ -138,3 +140,38 @@ def test_trajectory_exposure_query() -> None:
     exp = query_trajectory_exposure(truth, res, ts, pos, vel)
     assert exp.hazard_flags[2] == "ABSTAIN"
     assert exp.rel_speed_p95_mps[0] >= exp.rel_speed_mean_mps[0]
+
+
+def test_fault_aware_gappy_pod_catches_stuck_and_spike_faults() -> None:
+    geom = make_isolated_building()
+    snaps = generate_training_snapshot_library(geom, nx=18, ny=12, nz=8, u_refs=(6.0, 9.0, 11.0), wind_dirs_deg=(-15.0, 15.0))
+    truth = generate_analytical_urban_flow(geom, nx=18, ny=12, nz=8, u_ref=8.0, wind_dir_deg=0.0, gust_amplitude=1.2)
+    net = place_sensors(truth, n_sensors=16, strategy="rooftop_perimeter", geometry=geom, seed=7)
+    base_obs = sample_virtual_sensors(truth, net, noise_std_mps=0.25, seed=11)
+    fault_obs = inject_faults(base_obs, dropout_frac=0.0, n_stuck=2, n_spikes=2, spike_magnitude_mps=15.0, seed=22)
+
+    plain = GappyPODReconstructor(n_modes=4, ridge=0.15).fit(snaps)
+    aware = FaultAwareGappyPODReconstructor(n_modes=4, ridge=0.15, innov_thresh=3.0).fit(snaps)
+    res_plain = plain.reconstruct(truth, fault_obs)
+    res_aware = aware.reconstruct(truth, fault_obs)
+    rep_plain = evaluate_reconstruction(truth, fault_obs, res_plain)
+    rep_aware = evaluate_reconstruction(truth, fault_obs, res_aware)
+
+    # Fault-aware model must detect faults, cut error, avoid silent VALID, and improve coverage
+    assert res_aware.notes["n_flagged_faults"] >= 2
+    assert rep_aware.rmse_speed < rep_plain.rmse_speed
+    assert res_aware.validity_flag in (ValidityFlag.DEGRADED, ValidityFlag.ABSTAIN)
+    assert rep_aware.picp_95 > rep_plain.picp_95
+
+
+def test_api_service_contracts() -> None:
+    svc = PhiFlowService()
+    cases = svc.list_cases()
+    assert len(cases["cases"]) >= 2
+    sl = svc.get_case_slice("aij_isolated", z_m=10.0)
+    assert len(sl["sensors"]) == 16
+    rec = svc.reconstruct({"case_id": "aij_isolated", "method": "gappy_pod_fault_aware", "sensor_faults": {"S001": "STUCK", "S007": "SPIKE"}})
+    assert rec["validity_flag"] in ("DEGRADED", "ABSTAIN")
+    assert rec["metrics"]["wall_penetration_mps"] == 0.0
+    exp = svc.trajectory_exposure({"case_id": "aij_isolated", "method": "gappy_pod_fault_aware"})
+    assert len(exp["waypoints"]) == 15
