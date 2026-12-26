@@ -31,8 +31,8 @@ Layer 1: phi-flow-core (Headless Python + OpenFOAM case templates + HDF5/NPZ/Par
               Reconstruction (IDW/RBF/GP/Gappy-POD + future Operators/EnKF),
               UQ & Calibration, Validation Suite, Kinematic Exposure Queries.
 
-Layer 2: phi-flow-api (Planned Stage 2 — FastAPI)
-    └── Wraps Layer 1 over versioned REST/WebSocket endpoints; serves precomputed
+Layer 2: phi-flow-api (Implemented via Python stdlib ThreadingHTTPServer; FastAPI planned later)
+    └── Wraps Layer 1 over versioned REST endpoints; serves precomputed
         fields and interactive sparse-sensor reconstructions (never mislabelled as live CFD).
 
 Layer 3: External Consumers (Planned Stage 2–3)

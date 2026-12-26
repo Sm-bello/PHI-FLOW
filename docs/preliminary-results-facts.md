@@ -60,3 +60,14 @@
 - Raw AIJ/CEDVAL wind-tunnel CSVs not yet ingested (FAC2/hit-rate pending).
 - Fault-free system-level downgrade rate (`76.0%`) is too high due to fixed `innov_thresh=3.2` tuned earlier on analytical fields.
 - Scalar marginal conformal scaling under-covers the wake (`0.848` vs `0.95`).
+
+## 8. `v0.4.0` Ablation — Region-Conditional Conformal UQ & Calibrated Threshold (`CFD_RANS`)
+- Calibration uses a separate held-out wind direction (`cal != test`, `cal not in fit`, `10` noisy draws); no tuning on test data. — *Evidence: `experiments/run_v04_comparison.py`, `results/cfd_v04_ablation/report.md`.*
+- LODO 95% coverage (`v0.3.0` scalar → `v0.4.0` regional): marginal `0.943 → 0.942`, **wake q25 `0.848 → 0.899`**, shear `0.965 → 0.949`, freestream `0.995 → 0.970`, MPIW `1.457 → 1.826 m/s`. — *Evidence: `results/cfd_v04_ablation/metrics.json`.*
+- Trade-off — LODO RMSE: `1.272 → 1.533 m/s` (worse by `+0.261 m/s`). — *Evidence: `results/cfd_v04_ablation/metrics.json`.*
+- Fault-free 200-seed MC (`dir=45°`): `innov_thresh` `3.200 → 12.375` (calibrated from `cal`), sensor-level FAR **`10.2% → 1.2%`**, system downgrade rate **`76.0% → 1.0%`**, wake q25 coverage **`0.851 → 0.941`**. — *Evidence: `results/cfd_v04_ablation/report.md`.*
+- Fault-detection trade-off (TPR, 50 trials/type, `dir=45°`, `v0.3.0 → v0.4.0`): `stuck_zero` `100% → 89%`, `spike (4 m/s)` `100% → 97%`, `drift (4 m/s)` `100% → 90%`, `bias (4 m/s)` `99% → 92%`, `misplaced` `65% → 20%`, **`stuck_last` `93% → 0.0%`** (spatial innovation gate cannot catch a sensor stuck at a valid nearby-direction value; temporal zero-variance check is required). — *Evidence: `results/cfd_v04_ablation/v04_ablation.png`.*
+
+## 9. Real-City Geometry Pipeline — Abuja CBD (`OpenStreetMap`, ODbL 1.0)
+- Extracted `440 × 440 m` Abuja CBD patch (`9.0550°N, 7.4900°E, 476 m` AGL ENU origin) via `src/phi_flow/osm_urban.py` (pure stdlib Overpass API → `wgs84_to_enu` → ear-clipping extruded watertight ASCII STL). — *Evidence: `geometry/abuja_cbd/buildings_metadata.json`, `abuja_cbd.stl` (`30,106` bytes), `abuja_cbd_preview.png`.*
+- Data-completeness audit: **`7` buildings ≥ 25 m²**, height provenance = **`{'imputed_default': 7}`** (`0%` explicit OSM `height` or `building:levels` tags). Not surveyed CAD; motivates supplementing with Google Open Buildings 2.5D / Microsoft ML heights and height-uncertainty sweeps. — *Evidence: `geometry/abuja_cbd/buildings_metadata.json`.*

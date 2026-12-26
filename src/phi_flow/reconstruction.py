@@ -508,6 +508,7 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         irls_iters: int = 10,
         huber_delta: float = 1.5,
         conformal_scale: float = 1.0,
+        min_flagged_for_degraded: int = 1,
     ) -> None:
         super().__init__(n_modes=n_modes, ridge=ridge, robust_gating=False)
         self.name = "gappy_pod_fault_aware"
@@ -516,6 +517,10 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         self.huber_delta = huber_delta
         self.conformal_scale = conformal_scale
         self.raw_conformal_scale: float = conformal_scale
+        self.min_flagged_for_degraded = min_flagged_for_degraded
+        self.regional_scales_: dict[str, float] | None = None
+        self.regional_q_edges_: tuple[float, float] | None = None
+        self.calibrated_innov_thresh_: float | None = None
 
     def calibrate_conformal(
         self,
@@ -556,7 +561,106 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         raw_scale = float(np.quantile(all_scores, q_level))
         self.raw_conformal_scale = raw_scale
         self.conformal_scale = float(max(0.05, raw_scale))
+        self.regional_scales_ = None
+        self.regional_q_edges_ = None
         return self.raw_conformal_scale
+
+    def calibrate_regional_and_threshold(
+        self,
+        cal_fields: Sequence[FlowField],
+        cal_obs: Sequence[SensorObservation],
+        target_coverage: float = 0.95,
+        sensor_alpha: float = 0.01,
+    ) -> dict[str, float]:
+        """Calibrate region-conditional conformal scales AND innovation threshold.
+
+        Splits calibration fluid voxels by **predicted** speed quantiles (q25, q75)
+        so inference requires NO access to test ground truth. Also calibrates
+        ``innov_thresh`` from fault-free calibration sensor innovations to reduce
+        unnecessary false alarms without tuning on test data.
+        """
+        if len(cal_fields) != len(cal_obs) or len(cal_fields) == 0:
+            raise ValueError("cal_fields and cal_obs must be non-empty and equal length.")
+        z_nom = 1.9600 if target_coverage >= 0.94 else 1.6449
+
+        prev_reg = self.regional_scales_
+        prev_scale = self.conformal_scale
+        prev_thr = self.innov_thresh
+        self.regional_scales_ = None
+        self.conformal_scale = 1.0
+        # Use a wide initial gate during calibration so we measure raw fault-free z-scores
+        self.innov_thresh = 1e6
+
+        all_pred_spd: list[np.ndarray] = []
+        all_err_comp: list[np.ndarray] = []
+        all_sig_comp: list[np.ndarray] = []
+        all_z_sensors: list[np.ndarray] = []
+
+        for fld, ob in zip(cal_fields, cal_obs):
+            res = self.reconstruct(fld, ob)
+            mask = fld.fluid_mask
+            ps = res.speed_hat[mask]
+            # Repeat predicted speed 3x to align with (u, v, w) component errors
+            all_pred_spd.append(np.concatenate([ps, ps, ps]))
+            all_err_comp.append(
+                np.concatenate(
+                    [
+                        np.abs(res.u_hat[mask] - fld.u[mask]),
+                        np.abs(res.v_hat[mask] - fld.v[mask]),
+                        np.abs(res.w_hat[mask] - fld.w[mask]),
+                    ]
+                )
+            )
+            all_sig_comp.append(
+                np.maximum(
+                    np.concatenate([res.sigma_u[mask], res.sigma_v[mask], res.sigma_w[mask]]),
+                    1e-4,
+                )
+            )
+            for dg in res.notes.get("sensor_diagnostics", []):
+                if dg.get("innov_z") is not None:
+                    all_z_sensors.append(np.array([float(dg["innov_z"])]))
+
+        p_spd = np.concatenate(all_pred_spd)
+        err = np.concatenate(all_err_comp)
+        sig = np.concatenate(all_sig_comp)
+        q25, q75 = float(np.percentile(p_spd, 25)), float(np.percentile(p_spd, 75))
+        self.regional_q_edges_ = (q25, q75)
+
+        masks = {
+            "wake_low_speed_q25": p_spd <= q25,
+            "mid_shear_layer": (p_spd > q25) & (p_spd < q75),
+            "freestream_high_q75": p_spd >= q75,
+        }
+        reg_scales: dict[str, float] = {}
+        for rname, rm in masks.items():
+            scores = err[rm] / (z_nom * sig[rm])
+            n = len(scores)
+            q_lvl = min(1.0, np.ceil((n + 1) * target_coverage) / max(n, 1))
+            reg_scales[rname] = float(max(0.05, np.quantile(scores, q_lvl)))
+
+        # Also store scalar fallback scale for reporting
+        all_sc = err / (z_nom * sig)
+        q_all = min(1.0, np.ceil((len(all_sc) + 1) * target_coverage) / len(all_sc))
+        raw_scalar = float(np.quantile(all_sc, q_all))
+        self.raw_conformal_scale = raw_scalar
+        self.conformal_scale = float(max(0.05, raw_scalar))
+        self.regional_scales_ = reg_scales
+
+        if all_z_sensors:
+            z_arr = np.concatenate(all_z_sensors)
+            q_z = float(np.quantile(z_arr, min(1.0, 1.0 - sensor_alpha)))
+            # Multiply slightly for finite-sample conservatism across unseen wind angles
+            self.innov_thresh = float(np.clip(1.10 * q_z, max(prev_thr, 3.2), 14.0))
+            self.calibrated_innov_thresh_ = self.innov_thresh
+        else:
+            self.innov_thresh = prev_thr
+        _ = (prev_reg, prev_scale)
+        return {
+            **reg_scales,
+            "raw_scalar_scale": raw_scalar,
+            "innov_thresh": self.innov_thresh,
+        }
 
     def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
         if self.modes_ is None or self.mean_vec_ is None or self._fluid_xyz is None or self.trunc_var_ is None:
@@ -639,24 +743,42 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         rec_vec = self.mean_vec_ + self.modes_ @ a_final
         epistemic_var = np.sum((self.modes_ @ cov_a) * self.modes_, axis=1)
 
-        # Step 4: Innovation-adaptive + conformal uncertainty inflation
+        # Step 4: Innovation-adaptive + (optional) region-conditional conformal uncertainty
         clean_z = sensor_z[clean_mask]
-        # Expected median of chi_3 distribution is ~1.538
         innov_ratio = float(np.median(clean_z) / 1.538) if clean_z.size else 1.0
-        # Extra conservative factor proportional to fraction of flagged/corrupted sensors
         fault_frac = (obs.network.n_sensors - int(clean_mask.sum())) / max(obs.network.n_sensors, 1)
-        adaptive_mult = float(
-            max(1.0, innov_ratio, 1.0 + 0.65 * (n_flagged / max(n_act, 1))) * self.conformal_scale
-        )
-        var_vec = np.maximum((epistemic_var + self.trunc_var_) * (adaptive_mult**2), 1e-4)
+        base_var_fluid = np.maximum(epistemic_var + self.trunc_var_, 1e-4)
 
         u_hat = np.zeros(shape, dtype=np.float64)
         v_hat = np.zeros(shape, dtype=np.float64)
         w_hat = np.zeros(shape, dtype=np.float64)
+        u_hat[fluid], v_hat[fluid], w_hat[fluid] = rec_vec[:n_f], rec_vec[n_f : 2 * n_f], rec_vec[2 * n_f :]
+
+        if self.regional_scales_ is not None and self.regional_q_edges_ is not None:
+            pred_spd_f = np.sqrt(rec_vec[:n_f] ** 2 + rec_vec[n_f : 2 * n_f] ** 2 + rec_vec[2 * n_f :] ** 2)
+            q25, q75 = self.regional_q_edges_
+            s_vec_f = np.where(
+                pred_spd_f <= q25,
+                self.regional_scales_["wake_low_speed_q25"],
+                np.where(
+                    pred_spd_f >= q75,
+                    self.regional_scales_["freestream_high_q75"],
+                    self.regional_scales_["mid_shear_layer"],
+                ),
+            )
+            conf_mult_vec = np.tile(s_vec_f, 3)
+            extra_mult = float(max(1.0, innov_ratio, 1.0 + 0.65 * (n_flagged / max(n_act, 1))))
+            adaptive_mult = float(extra_mult * np.mean(s_vec_f))
+            var_vec = np.maximum(base_var_fluid * (extra_mult * conf_mult_vec) ** 2, 1e-4)
+        else:
+            adaptive_mult = float(
+                max(1.0, innov_ratio, 1.0 + 0.65 * (n_flagged / max(n_act, 1))) * self.conformal_scale
+            )
+            var_vec = np.maximum(base_var_fluid * (adaptive_mult**2), 1e-4)
+
         su = np.zeros(shape, dtype=np.float64)
         sv = np.zeros(shape, dtype=np.float64)
         sw = np.zeros(shape, dtype=np.float64)
-        u_hat[fluid], v_hat[fluid], w_hat[fluid] = rec_vec[:n_f], rec_vec[n_f : 2 * n_f], rec_vec[2 * n_f :]
         sd = np.sqrt(var_vec)
         su[fluid], sv[fluid], sw[fluid] = sd[:n_f], sd[n_f : 2 * n_f], sd[2 * n_f :]
 
@@ -715,6 +837,8 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
                 "uncertainty_multiplier": round(adaptive_mult, 3),
                 "conformal_scale": round(self.conformal_scale, 3),
                 "raw_conformal_scale": round(self.raw_conformal_scale, 3),
+                "regional_scales": {k: round(v, 3) for k, v in self.regional_scales_.items()} if self.regional_scales_ else None,
+                "innov_thresh_used": round(self.innov_thresh, 3),
                 "obs_std_mps": round(obs_std, 4),
                 "sensor_diagnostics": sensor_diagnostics,
             },
@@ -725,13 +849,13 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         if n_dropped > 0:
             reasons.append(f"{n_dropped} sensor(s) dropped out")
         if n_flagged > 0:
-            reasons.append(f"{n_flagged} sensor(s) flagged by innovation gate")
-        if adaptive_mult >= 2.2:
+            reasons.append(f"{n_flagged} sensor(s) flagged by innovation gate (z>{self.innov_thresh:.2f})")
+        if adaptive_mult >= 2.2 and self.regional_scales_ is None:
             reasons.append(f"uncertainty inflation {adaptive_mult:.2f}x >= 2.2")
         if result.validity_flag == ValidityFlag.DEGRADED and not reasons:
             reasons.append("coverage radius or sigma ratio exceeded in part of domain")
-        if n_flagged > 0 or fault_frac > 0.2:
-            if fault_frac >= 0.5 or adaptive_mult >= 2.2:
+        if n_flagged >= self.min_flagged_for_degraded or fault_frac > 0.2:
+            if fault_frac >= 0.5 or (adaptive_mult >= 2.2 and self.regional_scales_ is None):
                 result.validity_flag = ValidityFlag.ABSTAIN
                 if fault_frac >= 0.5:
                     reasons.append(f"fault fraction {fault_frac:.0%} >= 50%")

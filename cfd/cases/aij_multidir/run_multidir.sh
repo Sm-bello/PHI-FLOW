@@ -17,10 +17,18 @@
 #      plus yPlus stats and bounding-message audit.
 set -euo pipefail
 
-RUN_ROOT="$HOME/phi_flow_runs/aij_multidir"
-OUT_ROOT="/mnt/c/Users/User/Desktop/COMPLETED_PROJECTS/PHI-FLOW/results/openfoam_multidir"
-STL_SRC="/mnt/c/Users/User/Desktop/COMPLETED_PROJECTS/PHI-FLOW/cfd/cases/aij_isolated_building/constant/triSurface/building.stl"
-GRID_POINTS_PY="/mnt/c/Users/User/Desktop/COMPLETED_PROJECTS/PHI-FLOW/cfd/cases/aij_multidir/write_cloud_points.py"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${PHI_FLOW_ROOT:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
+RUN_ROOT="${RUN_ROOT:-$HOME/phi_flow_runs/aij_multidir}"
+OUT_ROOT="${OUT_ROOT:-$REPO_ROOT/results/openfoam_multidir}"
+STL_SRC="${STL_SRC:-$REPO_ROOT/cfd/cases/aij_isolated_building/constant/triSurface/building.stl}"
+GRID_POINTS_PY="${GRID_POINTS_PY:-$SCRIPT_DIR/write_cloud_points.py}"
+FOAM_BASHRC="${FOAM_BASHRC:-/usr/lib/openfoam/openfoam2406/etc/bashrc}"
+
+# Guard against destructive rm -rf on empty/root RUN_ROOT
+case "$RUN_ROOT" in
+    ""|"/"|"$HOME") echo "Refusing unsafe RUN_ROOT='$RUN_ROOT'"; exit 1 ;;
+esac
 
 DIRECTIONS="${DIRECTIONS:-0 30 60 90 120 150 180 210 240 270 300 330}"
 BASE_N_XY="${BASE_N_XY:-40}"
@@ -29,7 +37,7 @@ WAKE_LEVEL="${WAKE_LEVEL:-1}"
 RUN_TAG="${RUN_TAG:-medium}"
 
 set +e +u
-source /usr/lib/openfoam/openfoam2406/etc/bashrc || true
+source "$FOAM_BASHRC" || true
 set -e -u
 
 mkdir -p "$RUN_ROOT" "$OUT_ROOT/$RUN_TAG"

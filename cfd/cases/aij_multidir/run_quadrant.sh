@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
-RUN_ROOT="$HOME/phi_flow_runs/aij_multidir"
-MESH_DIR="$RUN_ROOT/mesh_test0"
-OUT_ROOT="/mnt/c/Users/User/Desktop/COMPLETED_PROJECTS/PHI-FLOW/results/openfoam_multidir/quadrant"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${PHI_FLOW_ROOT:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
+RUN_ROOT="${RUN_ROOT:-$HOME/phi_flow_runs/aij_multidir}"
+MESH_DIR="${MESH_DIR:-$RUN_ROOT/mesh_test0}"
+OUT_ROOT="${OUT_ROOT:-$REPO_ROOT/results/openfoam_multidir/quadrant}"
+FOAM_BASHRC="${FOAM_BASHRC:-/usr/lib/openfoam/openfoam2406/etc/bashrc}"
+case "$RUN_ROOT" in
+    ""|"/"|"$HOME") echo "Refusing unsafe RUN_ROOT='$RUN_ROOT'"; exit 1 ;;
+esac
 mkdir -p "$OUT_ROOT"
 
 set +e +u
-source /usr/lib/openfoam/openfoam2406/etc/bashrc || true
+source "$FOAM_BASHRC" || true
 set -e -u
 
 # First, properly compute y+ on existing dir_test0_0 using simpleFoam -postProcess

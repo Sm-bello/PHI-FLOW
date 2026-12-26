@@ -208,3 +208,29 @@ def test_leakage_guard_and_all_7_fault_types() -> None:
             assert all(s == "none" for s in subtypes)
         else:
             assert subtypes.count(ft) == 2
+
+
+def test_osm_polygon_stl_export_and_regional_calibration(tmp_path) -> None:
+    from phi_flow.osm_urban import UrbanPolygonBuilding, export_polygon_buildings_stl
+
+    b = UrbanPolygonBuilding(
+        osm_id="1",
+        name="test_block",
+        footprint_enu=[[0.0, 0.0], [10.0, 0.0], [10.0, 12.0], [0.0, 12.0]],
+        height_m=14.0,
+        height_source="osm_height_tag",
+        area_m2=120.0,
+    )
+    stl = export_polygon_buildings_stl([b], tmp_path / "poly.stl", solid_name="test_city")
+    txt = stl.read_text(encoding="utf-8")
+    assert txt.count("facet normal") == 12  # 2 roof + 2 floor + 8 wall triangles
+
+    geom = make_isolated_building()
+    snaps = generate_training_snapshot_library(geom, nx=14, ny=10, nz=8, u_refs=(6.0, 9.0, 11.0), wind_dirs_deg=(-15.0, 15.0))
+    cal_f = generate_analytical_urban_flow(geom, nx=14, ny=10, nz=8, u_ref=8.5, wind_dir_deg=5.0)
+    net = place_sensors(cal_f, n_sensors=12, strategy="rooftop_perimeter", geometry=geom, seed=3)
+    cal_o = sample_virtual_sensors(cal_f, net, noise_std_mps=0.2, seed=4)
+    mdl = FaultAwareGappyPODReconstructor(n_modes=3, ridge=0.15, min_flagged_for_degraded=2).fit(snaps)
+    info = mdl.calibrate_regional_and_threshold([cal_f], [cal_o], target_coverage=0.95)
+    assert set(mdl.regional_scales_.keys()) == {"wake_low_speed_q25", "mid_shear_layer", "freestream_high_q75"}
+    assert info["innov_thresh"] >= 3.2
