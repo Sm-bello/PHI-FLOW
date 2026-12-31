@@ -1,0 +1,40 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      k;
+}
+
+// Turbulent kinetic energy initial field. Inlet values follow the same
+// neutral ABL scaling as cfd/cases/aij_isolated_building (Uref = 8 m/s).
+// While the inlet speed is gust-modulated in 0/U, k here is held at the
+// steady reference value; scale k_inlet ~ 0.05*U(t)^2 if gust-resolving
+// turbulence intensity is required.
+
+dimensions      [0 2 -2 0 0 0 0];
+
+internalField   uniform 0.85;
+
+boundaryField
+{
+    inlet
+    {
+        type            atmBoundaryLayerInletK;
+        flowDir         (1 0 0);
+        zDir            (0 0 1);
+        Uref            8.0;
+        Zref            20.0;
+        z0              uniform 0.5;
+        d               uniform 0.0;
+        zGround         uniform 0.0;
+        value           $internalField;
+    }
+    outlet          { type inletOutlet; inletValue $internalField; value $internalField; }
+    sides           { type symmetry; }
+    top             { type symmetryPlane; }
+    ground          { type kqRWallFunction; value $internalField; }
+    building        { type kqRWallFunction; value $internalField; }
+}

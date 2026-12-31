@@ -1,0 +1,42 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      sampleDict;
+}
+
+type            sets;
+libs            (sampling);
+interpolationScheme cellPoint;
+setFormat       csv;
+
+fields          (U p k);
+
+sets
+{
+    wake_centerline_z10
+    {
+        type    uniform;
+        axis    x;
+        start   (-60 0 10);
+        end     ( 150 0 10);
+        nPoints 106;
+    }
+    leeward_vertical_x25
+    {
+        type    uniform;
+        axis    z;
+        start   (25 0 1);
+        end     (25 0 45);
+        nPoints 45;
+    }
+    shear_layer_z20
+    {
+        type    uniform;
+        axis    x;
+        start   (-40 0 20);
+        end     ( 120 0 20);
+        nPoints 81;
+    }
+}

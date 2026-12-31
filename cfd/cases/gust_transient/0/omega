@@ -1,0 +1,37 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      omega;
+}
+
+// Specific turbulence-dissipation rate initial field (consistent with the
+// aij_isolated_building case, Uref = 8 m/s).
+
+dimensions      [0 0 -1 0 0 0 0];
+
+internalField   uniform 0.25;
+
+boundaryField
+{
+    inlet
+    {
+        type            atmBoundaryLayerInletOmega;
+        flowDir         (1 0 0);
+        zDir            (0 0 1);
+        Uref            8.0;
+        Zref            20.0;
+        z0              uniform 0.5;
+        d               uniform 0.0;
+        zGround         uniform 0.0;
+        value           $internalField;
+    }
+    outlet          { type inletOutlet; inletValue $internalField; value $internalField; }
+    sides           { type symmetry; }
+    top             { type symmetryPlane; }
+    ground          { type omegaWallFunction; value $internalField; }
+    building        { type omegaWallFunction; value $internalField; }
+}

@@ -1,0 +1,40 @@
+{
+  "data_source": "CFD_RANS",
+  "meshes": {
+    "gci_coarse": {
+      "cells": 13152,
+      "min_u_x_mps": -1.4617,
+      "min_u_x_loc_m": 13.0,
+      "wake_length_m": 17.35,
+      "wake_L_over_H": 0.867
+    },
+    "gci_medium": {
+      "cells": 52744,
+      "min_u_x_mps": -1.3992,
+      "min_u_x_loc_m": 19.0,
+      "wake_length_m": 27.674,
+      "wake_L_over_H": 1.384
+    },
+    "gci_fine": {
+      "cells": 96672,
+      "min_u_x_mps": -1.5396,
+      "min_u_x_loc_m": 17.0,
+      "wake_length_m": 27.595,
+      "wake_L_over_H": 1.38
+    }
+  },
+  "centerline_rms_coarse_vs_medium_mps": 0.9783,
+  "centerline_rms_medium_vs_fine_mps": 0.0734,
+  "gci_wake_length": {
+    "r21": 1.2238,
+    "r32": 1.5888,
+    "e21_rel_pct": 0.286,
+    "e32_rel_pct": 37.306,
+    "convergence_type": "oscillatory",
+    "p_observed_celik": 10.0,
+    "gci_medium_pct": 0.46,
+    "gci_fine_pct": 0.055,
+    "asymptotic_range_ratio": 0.8978,
+    "note": "Exact Celik et al. (2008) fixed-point equation; grid independence NOT claimed."
+  }
+}

@@ -1,0 +1,22 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      nut;
+}
+
+dimensions      [0 2 -1 0 0 0 0];
+internalField   uniform 0;
+
+boundaryField
+{
+    inlet           { type nutkAtmRoughWallFunction; value $internalField; }
+    outlet          { type zeroGradient; }
+    sides           { type symmetry; }
+    top             { type symmetryPlane; }
+    ground          { type nutkAtmRoughWallFunction; value 0; }
+    buildings       { type nutkAtmRoughWallFunction; value 0; }
+}

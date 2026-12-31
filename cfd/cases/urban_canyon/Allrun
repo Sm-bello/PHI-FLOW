@@ -1,0 +1,44 @@
+#!/bin/sh
+cd "${0%/*}" || exit 1
+. "${WM_PROJECT_DIR:?Source OpenFOAM bashrc first}/bin/tools/RunFunctions"
+
+# --- Geometry: watertight STL from phi_flow.geometry.make_urban_canyon ---
+# Street canyon: 2 parallel buildings, W = 10 m, D = 10 m, H = 20 m each,
+# canyon spacing = 2H = 40 m.
+if [ ! -f constant/triSurface/buildings.stl ]; then
+    echo "Generating constant/triSurface/buildings.stl from phi_flow.geometry.make_urban_canyon ..."
+    PYTHON_CMD=python3
+    command -v python3 >/dev/null 2>&1 || PYTHON_CMD=python
+    $PYTHON_CMD - <<'EOF'
+from pathlib import Path
+from phi_flow.geometry import make_urban_canyon
+
+geom = make_urban_canyon(
+    height_m=20.0,
+    width_m=10.0,
+    length_m=10.0,
+    canyon_gap_m=40.0,  # canyon spacing = 2H
+)
+out = Path("constant/triSurface/buildings.stl")
+out.parent.mkdir(parents=True, exist_ok=True)
+geom.export_stl(out)
+print(f"Wrote {out} ({len(geom.buildings)} buildings)")
+EOF
+fi
+
+if [ ! -f constant/triSurface/buildings.stl ]; then
+    echo "ERROR: constant/triSurface/buildings.stl is missing and could not be generated."
+    echo "Install phi-flow-core (src/phi_flow) and re-run, or export the STL manually:"
+    echo "  from phi_flow.geometry import make_urban_canyon"
+    echo "  make_urban_canyon(height_m=20.0, width_m=10.0, length_m=10.0, canyon_gap_m=40.0).export_stl("
+    echo "      'constant/triSurface/buildings.stl')"
+    exit 1
+fi
+
+runApplication blockMesh
+runApplication surfaceFeatureExtract
+runApplication snappyHexMesh -overwrite
+runApplication checkMesh
+runApplication simpleFoam
+runApplication postProcess -func forces_buildings -latestTime
+runApplication postProcess -func probes_canyon -latestTime

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-from scipy.interpolate import RegularGridInterpolator
-from scipy.linalg import qr as scipy_qr
 
 from phi_flow.contracts import FlowField, SensorHealth, SensorNetwork, SensorObservation
 from phi_flow.geometry import UrbanGeometry
@@ -132,6 +130,8 @@ def place_sensors(
                 f"pod_modes first dim {pod_modes.shape[0]} incompatible with n_fluid={n_fluid}"
             )
         # QR pivoting on psi @ psi.T proxy (via psi.T when r >= n_sensors or oversampled)
+        from scipy.linalg import qr as scipy_qr  # noqa: PLC0415
+
         r = psi.shape[1]
         if n_sensors <= r:
             _, _, piv = scipy_qr(psi[:, :n_sensors].T, pivoting=True)
@@ -175,6 +175,8 @@ def sample_virtual_sensors(
     rng = np.random.default_rng(seed)
     pts = network.positions_enu
     coords = (field_obj.x, field_obj.y, field_obj.z)
+    from scipy.interpolate import RegularGridInterpolator  # noqa: PLC0415
+
     iu = RegularGridInterpolator(coords, field_obj.u, bounds_error=False, fill_value=np.nan)
     iv = RegularGridInterpolator(coords, field_obj.v, bounds_error=False, fill_value=np.nan)
     iw = RegularGridInterpolator(coords, field_obj.w, bounds_error=False, fill_value=np.nan)

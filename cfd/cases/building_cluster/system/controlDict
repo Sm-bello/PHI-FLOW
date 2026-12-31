@@ -1,0 +1,52 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+application     simpleFoam;
+startFrom       startTime;
+startTime       0;
+stopAt          endTime;
+endTime         2000;
+deltaT          1;
+writeControl    timeStep;
+writeInterval   50;
+purgeWrite      4;
+writeFormat     ascii;
+writePrecision  6;
+writeCompression off;
+timeFormat      general;
+timePrecision   6;
+runTimeModifiable true;
+
+functions
+{
+    forces_buildings
+    {
+        type            functionObjects::forces;
+        libs            ( "libforces.so" );
+        writeControl    timeStep;
+        writeInterval   50;
+        patches         ( buildings );
+        rho             rhoInf;
+        rhoInf          1.225;
+        CofR            (0 0 10);
+    }
+    probes_cluster_wake
+    {
+        type            functionObjects::probes;
+        libs            ( "libsampling.so" );
+        writeControl    timeStep;
+        writeInterval   50;
+        probes
+        (
+            (20 0 10)   // downstream of first building
+            (40 0 10)   // between buildings
+            (60 0 10)   // downstream of cluster
+        );
+        fields          (U p);
+    }
+}

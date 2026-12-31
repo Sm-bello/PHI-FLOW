@@ -1,0 +1,38 @@
+#!/bin/sh
+cd "${0%/*}" || exit 1
+. "${WM_PROJECT_DIR:?Source the OpenFOAM bashrc before running}/bin/tools/RunFunctions"
+
+# ---------------------------------------------------------------------------
+# Transient gust case run script (pimpleFoam).
+#
+# 1. blockMesh        - base hex mesh (domain [-100,300]x[-100,100]x[0,120] m)
+# 2. surfaceFeatureExtract - mark STL edges for snapping
+# 3. snappyHexMesh    - refinement around building + wake box + prism layers
+# 4. checkMesh        - mesh quality gate
+# 5. pimpleFoam       - transient run with adjustable time step (maxCo 0.5)
+# 6. postProcess      - forces on building + wake probes at latest time
+#
+# Geometry: constant/triSurface/building.stl (1:1:2 isolated prism, W=D=10,
+# H=20 m). Regenerate canonically with:
+#   python -c "from phi_flow.geometry import make_isolated_building; \
+#              make_isolated_building().export_stl('constant/triSurface/building.stl')"
+# ---------------------------------------------------------------------------
+
+if [ ! -f constant/triSurface/building.stl ]; then
+    echo "ERROR: constant/triSurface/building.stl is missing."
+    echo "Generate it (requires phi_flow on PYTHONPATH):"
+    echo "  python -c \"from phi_flow.geometry import make_isolated_building; make_isolated_building().export_stl('constant/triSurface/building.stl')\""
+    exit 1
+fi
+
+runApplication blockMesh
+runApplication surfaceFeatureExtract
+runApplication snappyHexMesh -overwrite
+runApplication checkMesh
+
+# Transient solve: adjustable time step (controlDict maxCo 0.5),
+# flow fields written every writeInterval (5 s), forces/probes every 50 steps.
+runApplication pimpleFoam
+
+runApplication postProcess -func forces_building -latestTime
+runApplication postProcess -func probes_wake -latestTime

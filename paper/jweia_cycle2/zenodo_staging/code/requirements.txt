@@ -1,0 +1,10 @@
+# Minimal starting environment for data processing and reconstruction baselines.
+# CFD solvers such as OpenFOAM are installed and managed separately.
+numpy
+scipy
+pandas
+matplotlib
+scikit-learn
+pytest
+jupyter
+pyyaml

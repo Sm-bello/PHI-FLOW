@@ -10,7 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.interpolate import RegularGridInterpolator
 
 from phi_flow.contracts import FlowField, ReconstructionResult, ValidityFlag
 
@@ -42,6 +41,8 @@ def query_trajectory_exposure(
     downdraft_limit_mps: float = 2.5,
 ) -> TrajectoryExposure:
     """Query reconstructed velocity and uncertainty along an ENU flight trajectory."""
+    from scipy.interpolate import RegularGridInterpolator  # noqa: PLC0415
+
     pts = np.asarray(positions_enu, dtype=np.float64)
     vel_ac = np.asarray(aircraft_vel_enu, dtype=np.float64)
     ts = np.asarray(timestamps_s, dtype=np.float64)

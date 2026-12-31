@@ -1,0 +1,66 @@
+{
+  "data_source": "CFD_RANS",
+  "meshes": {
+    "coarse_wl0_orig": {
+      "cells": 13152,
+      "min_u_x_mps": -1.4617,
+      "min_u_x_loc_m": 13.0,
+      "wake_length_m": 17.3496,
+      "wake_L_over_H": 0.8675
+    },
+    "coarse_wl1_new": {
+      "cells": 26676,
+      "min_u_x_mps": -1.2788,
+      "min_u_x_loc_m": 17.0,
+      "wake_length_m": 24.6992,
+      "wake_L_over_H": 1.235
+    },
+    "medium_wl1": {
+      "cells": 52744,
+      "min_u_x_mps": -1.3992,
+      "min_u_x_loc_m": 19.0,
+      "wake_length_m": 27.674,
+      "wake_L_over_H": 1.3837
+    },
+    "fine_wl1": {
+      "cells": 96672,
+      "min_u_x_mps": -1.5396,
+      "min_u_x_loc_m": 17.0,
+      "wake_length_m": 27.5946,
+      "wake_L_over_H": 1.3797
+    }
+  },
+  "centerline_rms_mps": {
+    "coarse_wl0_to_medium": 0.9783,
+    "coarse_wl1_to_medium": 0.2404,
+    "medium_to_fine": 0.0734
+  },
+  "celik_gci_wake_length_uniform_wl1": {
+    "r21": 1.2238,
+    "r32": 1.2551,
+    "eps21": 0.0794,
+    "eps32": -2.9748,
+    "convergence_type": "oscillatory",
+    "p_observed_exact": 10.0,
+    "p_fixed_point_converged": true,
+    "e_a21_pct": 0.288,
+    "e_a32_pct": 10.749,
+    "gci_fine_pct": 0.055,
+    "gci_medium_pct": 1.544,
+    "asymptotic_range_ratio": 0.2686
+  },
+  "celik_gci_min_ux_uniform_wl1": {
+    "r21": 1.2238,
+    "r32": 1.2551,
+    "eps21": 0.1404,
+    "eps32": 0.1204,
+    "convergence_type": "monotonic",
+    "p_observed_exact": 1.4394,
+    "p_fixed_point_converged": true,
+    "e_a21_pct": 9.119,
+    "e_a32_pct": 8.605,
+    "gci_fine_pct": 33.789,
+    "gci_medium_pct": 27.801,
+    "asymptotic_range_ratio": 1.6254
+  }
+}

@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Sequence
 
 import numpy as np
-from scipy.stats import spearmanr
 
 from phi_flow.contracts import FlowField, ReconstructionResult, SensorObservation, ValidationReport
 
@@ -84,6 +83,8 @@ def evaluate_reconstruction(
     gaussian_nll = float(np.mean(0.5 * np.log(2.0 * np.pi * sig_comp**2) + 0.5 * (abs_comp_err / sig_comp) ** 2))
 
     # Rank correlation between predicted speed uncertainty and realized vector error
+    from scipy.stats import spearmanr  # noqa: PLC0415
+
     sig_spd_eval = np.sqrt(su**2 + sv**2 + sw**2)
     corr = spearmanr(sig_spd_eval, vec_err).statistic
     spearman_val = float(corr) if np.isfinite(corr) else 0.0

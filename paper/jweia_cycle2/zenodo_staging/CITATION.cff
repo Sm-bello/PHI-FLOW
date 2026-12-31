@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use PHI-FLOW in academic work, please cite the specific version/artifact and note the access date."
+title: "PHI-FLOW: Fault-Aware Sparse Reconstruction of Urban Wind Fields with Regional Uncertainty Calibration"
+type: software
+version: "0.5.0-prep"
+date-released: "2026-12-26"
+license: MIT
+authors:
+  - family-names: "Sani"
+    given-names: "Mohammed Bello"
+    affiliation: "Physics Hybrid Integrity Lab (PHI Lab), Nigeria"
+    # email: "TODO_CORRESPONDING_EMAIL"
+    # orcid: "TODO_ORCID"
+repository-code: "https://github.com/Sm-bello/PHI-FLOW"
+url: "https://github.com/Sm-bello/PHI-FLOW"
+abstract: "Simulation-first framework for fault-aware sparse reconstruction and regional uncertainty calibration of urban wind fields using Gappy POD and OpenFOAM RANS benchmarks. Solver behaviour is verified; experimental validation and grid independence are not claimed."
+keywords:
+  - urban wind engineering
+  - computational fluid dynamics
+  - gappy proper orthogonal decomposition
+  - sparse sensing
+  - uncertainty quantification
+  - sensor fault detection
+  - openfoam

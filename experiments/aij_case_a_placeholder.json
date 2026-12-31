@@ -1,0 +1,114 @@
+{
+  "source": "PLACEHOLDER \u2014 AIJ Case A isolated building (Meng & Hibi 1998; Tominaga et al. 2008)",
+  "status": "synthetic stand-in, not experimental",
+  "geometry": {
+    "building_height_m": 20.0,
+    "building_width_m": 10.0,
+    "building_depth_m": 10.0,
+    "u_ref_mps": 8.0,
+    "z_ref_m": 20.0,
+    "roughness_length_m": 0.5,
+    "reynolds_number": "Re = U_ref * H / nu (match to experiment)"
+  },
+  "surface_pressure_taps": {
+    "windward_peak": {
+      "x": -5.0,
+      "y": 0.0,
+      "z": 10.0,
+      "Cp_mean": 0.72,
+      "Cp_uncertainty": 0.04
+    },
+    "leeward_suction": {
+      "x": 5.0,
+      "y": 0.0,
+      "z": 10.0,
+      "Cp_mean": -0.45,
+      "Cp_uncertainty": 0.05
+    },
+    "side_face": {
+      "x": 0.0,
+      "y": 5.0,
+      "z": 10.0,
+      "Cp_mean": -0.25,
+      "Cp_uncertainty": 0.04
+    },
+    "roof": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 20.0,
+      "Cp_mean": -0.55,
+      "Cp_uncertainty": 0.06
+    }
+  },
+  "wake_profiles": {
+    "2": {
+      "z": [
+        2.0,
+        5.0,
+        10.0,
+        15.0,
+        20.0
+      ],
+      "U_mean": [
+        1.2,
+        2.4,
+        3.9,
+        5.8,
+        7.2
+      ],
+      "U_uncertainty": [
+        0.12,
+        0.1,
+        0.08,
+        0.07,
+        0.06
+      ]
+    },
+    "5": {
+      "z": [
+        2.0,
+        5.0,
+        10.0,
+        15.0,
+        20.0
+      ],
+      "U_mean": [
+        2.1,
+        3.6,
+        5.4,
+        6.8,
+        7.5
+      ],
+      "U_uncertainty": [
+        0.11,
+        0.09,
+        0.07,
+        0.06,
+        0.05
+      ]
+    },
+    "10": {
+      "z": [
+        2.0,
+        5.0,
+        10.0,
+        15.0,
+        20.0
+      ],
+      "U_mean": [
+        3.2,
+        4.8,
+        6.2,
+        7.3,
+        7.7
+      ],
+      "U_uncertainty": [
+        0.1,
+        0.08,
+        0.06,
+        0.05,
+        0.04
+      ]
+    }
+  }
+}

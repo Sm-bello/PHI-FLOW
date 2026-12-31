@@ -17,10 +17,6 @@ from abc import ABC, abstractmethod
 from typing import Sequence
 
 import numpy as np
-from scipy.interpolate import RBFInterpolator
-from scipy.spatial import cKDTree
-from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
 
 from phi_flow.contracts import (
     FlowField,
@@ -88,6 +84,8 @@ def _compute_validity(
     vmap = np.zeros(fluid_mask.shape, dtype=np.uint8)
     if n_usable < min_sensors or len(sensor_pts) == 0:
         return ValidityFlag.ABSTAIN, vmap
+
+    from scipy.spatial import cKDTree  # noqa: PLC0415
 
     tree = cKDTree(sensor_pts)
     dists, _ = tree.query(grid_pts)
@@ -195,7 +193,12 @@ class BaseReconstructor(ABC):
     name: str = "base"
 
     @abstractmethod
-    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+    def reconstruct(
+        self,
+        template: FlowField,
+        obs: SensorObservation,
+        prev_values: np.ndarray | None = None,
+    ) -> ReconstructionResult:
         """Estimate 3D velocity + uncertainty on template grid from sparse obs."""
 
 
@@ -208,7 +211,12 @@ class IDWReconstructor(BaseReconstructor):
         self.robust_gating = robust_gating
         self.name = "idw_robust" if robust_gating else "idw"
 
-    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+    def reconstruct(
+        self,
+        template: FlowField,
+        obs: SensorObservation,
+        prev_values: np.ndarray | None = None,
+    ) -> ReconstructionResult:
         t0 = time.perf_counter()
         pts, vals, stds, n_rej = _filter_active_sensors(obs, robust_gating=self.robust_gating)
         shape = template.shape
@@ -259,7 +267,12 @@ class RBFReconstructor(BaseReconstructor):
         self.robust_gating = robust_gating
         self.name = "rbf_robust" if robust_gating else "rbf"
 
-    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+    def reconstruct(
+        self,
+        template: FlowField,
+        obs: SensorObservation,
+        prev_values: np.ndarray | None = None,
+    ) -> ReconstructionResult:
         t0 = time.perf_counter()
         pts, vals, stds, n_rej = _filter_active_sensors(obs, robust_gating=self.robust_gating)
         shape = template.shape
@@ -269,9 +282,23 @@ class RBFReconstructor(BaseReconstructor):
             fallback.notes["fallback"] = "idw_insufficient_points"
             return fallback
 
-        rbf = RBFInterpolator(pts, vals, kernel=self.kernel, smoothing=self.smoothing)
-        grid_pts = template.grid_points
-        pred = rbf(grid_pts)
+        from scipy.interpolate import RBFInterpolator  # noqa: PLC0415
+        from scipy.spatial import cKDTree  # noqa: PLC0415
+
+        try:
+            rbf = RBFInterpolator(pts, vals, kernel=self.kernel, smoothing=self.smoothing)
+            grid_pts = template.grid_points
+            pred = rbf(grid_pts)
+        except np.linalg.LinAlgError:
+            # Degenerate/sparse sensor layout (e.g. coplanar rooftop points at N=4)
+            # makes the thin-plate-spline system singular: degrade gracefully to IDW
+            # instead of crashing the pipeline.
+            fallback = IDWReconstructor(power=2.0, eps_m=2.0, robust_gating=self.robust_gating).reconstruct(
+                template, obs
+            )
+            fallback.method_name = self.name
+            fallback.notes["fallback"] = "rbf_singular_matrix"
+            return fallback
         # Clip extreme polynomial extrapolation spikes outside domain
         v_cap = 2.5 * max(template.reference_speed, 1.0)
         pred = np.clip(pred, -v_cap, v_cap)
@@ -311,7 +338,12 @@ class GPReconstructor(BaseReconstructor):
         self.seed = seed
         self.name = "gp_robust" if robust_gating else "gp"
 
-    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+    def reconstruct(
+        self,
+        template: FlowField,
+        obs: SensorObservation,
+        prev_values: np.ndarray | None = None,
+    ) -> ReconstructionResult:
         t0 = time.perf_counter()
         pts, vals, stds, n_rej = _filter_active_sensors(obs, robust_gating=self.robust_gating)
         shape = template.shape
@@ -328,6 +360,9 @@ class GPReconstructor(BaseReconstructor):
         sigs_full = np.zeros((grid_pts.shape[0], 3), dtype=np.float64)
         ls_fitted: list[float] = []
         noise_init = max(float(np.mean(stds**2)) if stds.size else 0.04, 1e-3)
+
+        from sklearn.gaussian_process import GaussianProcessRegressor  # noqa: PLC0415
+        from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel  # noqa: PLC0415
 
         for comp in range(3):
             y = vals[:, comp]
@@ -417,7 +452,12 @@ class GappyPODReconstructor(BaseReconstructor):
         self.trunc_var_ = np.mean(resid**2, axis=1) + 1e-3
         return self
 
-    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+    def reconstruct(
+        self,
+        template: FlowField,
+        obs: SensorObservation,
+        prev_values: np.ndarray | None = None,
+    ) -> ReconstructionResult:
         if self.modes_ is None or self.mean_vec_ is None or self._fluid_xyz is None or self.trunc_var_ is None:
             raise RuntimeError("GappyPODReconstructor must be fit() on training snapshots before reconstruct().")
         t0 = time.perf_counter()
@@ -432,6 +472,8 @@ class GappyPODReconstructor(BaseReconstructor):
                 (self.modes_ * (self.singular_values_ / np.sqrt(max(len(self.singular_values_), 1)))) ** 2, axis=1
             )
         else:
+            from scipy.spatial import cKDTree  # noqa: PLC0415
+
             tree = cKDTree(self._fluid_xyz)
             _, idx = tree.query(pts)
             row_idx = np.concatenate([idx, idx + n_f, idx + 2 * n_f])
@@ -508,7 +550,10 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         irls_iters: int = 10,
         huber_delta: float = 1.5,
         conformal_scale: float = 1.0,
-        min_flagged_for_degraded: int = 1,
+        min_flagged_for_degraded: int = 2,
+        abstain_on_mult: bool = False,
+        abstain_innov_ratio_thresh: float = 2.2,
+        temporal_stuck_tol: float | None = None,
     ) -> None:
         super().__init__(n_modes=n_modes, ridge=ridge, robust_gating=False)
         self.name = "gappy_pod_fault_aware"
@@ -518,6 +563,14 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         self.conformal_scale = conformal_scale
         self.raw_conformal_scale: float = conformal_scale
         self.min_flagged_for_degraded = min_flagged_for_degraded
+        # Factor D disabled by default: comparing conformal-scaled adaptive_mult
+        # against 2.2 caused 100% false ABSTAIN on fault-free out-of-angle CFD runs.
+        # When explicitly enabled, compare unscaled `innov_ratio` instead.
+        self.abstain_on_mult = abstain_on_mult
+        self.abstain_innov_ratio_thresh = abstain_innov_ratio_thresh
+        # Optional diagnostic temporal zero-variance guard (set from sensor resolution,
+        # NOT test data, e.g. 1e-6 m/s for exact frozen samples).
+        self.temporal_stuck_tol = temporal_stuck_tol
         self.regional_scales_: dict[str, float] | None = None
         self.regional_q_edges_: tuple[float, float] | None = None
         self.calibrated_innov_thresh_: float | None = None
@@ -662,7 +715,12 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
             "innov_thresh": self.innov_thresh,
         }
 
-    def reconstruct(self, template: FlowField, obs: SensorObservation) -> ReconstructionResult:
+    def reconstruct(
+        self,
+        template: FlowField,
+        obs: SensorObservation,
+        prev_values: np.ndarray | None = None,
+    ) -> ReconstructionResult:
         if self.modes_ is None or self.mean_vec_ is None or self._fluid_xyz is None or self.trunc_var_ is None:
             raise RuntimeError("FaultAwareGappyPODReconstructor must be fit() before reconstruct().")
 
@@ -675,6 +733,8 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
 
         if len(pts) == 0:
             return super().reconstruct(template, obs)
+
+        from scipy.spatial import cKDTree  # noqa: PLC0415
 
         tree = cKDTree(self._fluid_xyz)
         _, idx = tree.query(pts)
@@ -715,6 +775,14 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         sensor_z = np.sqrt(np.sum((resid_mat / scale_mat) ** 2, axis=1))
         # Ensure we use leave-in innovation relative to robust noise floor
         clean_mask = sensor_z <= self.innov_thresh
+        # Optional diagnostic temporal zero-variance check (frozen-sample stuck_last)
+        temp_stuck_mask = np.zeros(n_act, dtype=bool)
+        if self.temporal_stuck_tol is not None and prev_values is not None:
+            usable_pv = prev_values[obs.usable_mask]
+            if usable_pv.shape == vals.shape:
+                du = np.linalg.norm(vals - usable_pv, axis=1)
+                temp_stuck_mask = np.isfinite(du) & (du < self.temporal_stuck_tol)
+                clean_mask = clean_mask & (~temp_stuck_mask)
         min_keep = min(n_act, max(3, min(r, n_act)))
         if int(clean_mask.sum()) < min_keep:
             # Keep the lowest-innovation sensors if too many were flagged
@@ -792,7 +860,12 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
                 pos = usable_pos_map[orig_i]
                 z_i = float(sensor_z[pos])
                 flagged_i = not bool(clean_mask[pos])
-                reason = f"innovation z={z_i:.2f} > {self.innov_thresh:.2f}" if flagged_i else "consistent with POD prior"
+                if bool(temp_stuck_mask[pos]):
+                    reason = f"temporal stuck sample (||du||<{self.temporal_stuck_tol:.1e} m/s)"
+                elif flagged_i:
+                    reason = f"innovation z={z_i:.2f} > {self.innov_thresh:.2f}"
+                else:
+                    reason = "consistent with POD prior"
                 sensor_diagnostics.append(
                     {
                         "id": sid,
@@ -849,17 +922,17 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
         if n_dropped > 0:
             reasons.append(f"{n_dropped} sensor(s) dropped out")
         if n_flagged > 0:
-            reasons.append(f"{n_flagged} sensor(s) flagged by innovation gate (z>{self.innov_thresh:.2f})")
-        if adaptive_mult >= 2.2 and self.regional_scales_ is None:
-            reasons.append(f"uncertainty inflation {adaptive_mult:.2f}x >= 2.2")
+            reasons.append(f"{n_flagged} sensor(s) flagged by screening (z>{self.innov_thresh:.2f})")
+        if self.abstain_on_mult and innov_ratio >= self.abstain_innov_ratio_thresh:
+            reasons.append(f"unscaled innovation ratio {innov_ratio:.2f} >= {self.abstain_innov_ratio_thresh:.2f}")
         if result.validity_flag == ValidityFlag.DEGRADED and not reasons:
             reasons.append("coverage radius or sigma ratio exceeded in part of domain")
-        if n_flagged >= self.min_flagged_for_degraded or fault_frac > 0.2:
-            if fault_frac >= 0.5 or (adaptive_mult >= 2.2 and self.regional_scales_ is None):
-                result.validity_flag = ValidityFlag.ABSTAIN
-                if fault_frac >= 0.5:
-                    reasons.append(f"fault fraction {fault_frac:.0%} >= 50%")
-            elif result.validity_flag == ValidityFlag.VALID:
+        if fault_frac >= 0.5 or (self.abstain_on_mult and innov_ratio >= self.abstain_innov_ratio_thresh):
+            result.validity_flag = ValidityFlag.ABSTAIN
+            if fault_frac >= 0.5:
+                reasons.append(f"fault fraction {fault_frac:.0%} >= 50%")
+        elif n_flagged >= self.min_flagged_for_degraded or fault_frac > 0.2:
+            if result.validity_flag == ValidityFlag.VALID:
                 result.validity_flag = ValidityFlag.DEGRADED
         result.notes["validity_reason"] = "; ".join(reasons) if reasons else "all sensors consistent and coverage adequate"
         return result
