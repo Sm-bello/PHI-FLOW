@@ -1,0 +1,228 @@
+{
+  "benchmark": "cross_geometry_benchmark",
+  "evidence_label": "SYNTHETIC_ANALYTICAL_BASELINE",
+  "geometries": [
+    "isolated_building",
+    "urban_canyon",
+    "building_cluster"
+  ],
+  "grid": {
+    "nx": 30,
+    "ny": 20,
+    "nz": 12
+  },
+  "test_condition": {
+    "u_ref_mps": 8.0,
+    "wind_dir_deg": 0.0
+  },
+  "sensor_counts": [
+    8,
+    16,
+    32
+  ],
+  "fault_scenarios": [
+    "clean",
+    "noisy",
+    "drop30",
+    "stuck_spike"
+  ],
+  "methods": [
+    "idw",
+    "rbf",
+    "gp",
+    "gappy_pod",
+    "gappy_pod_fault_aware"
+  ],
+  "primary_config": {
+    "n_sensors": 16,
+    "placement": "rooftop_perimeter",
+    "fault_scenario": "clean"
+  },
+  "best_method_by_wake_rmse": {
+    "isolated_building": "gappy_pod_fault_aware",
+    "urban_canyon": "gappy_pod_fault_aware",
+    "building_cluster": "gappy_pod_fault_aware"
+  },
+  "records": [
+    {
+      "geometry": "isolated_building",
+      "method": "gappy_pod",
+      "wake_rmse": 0.39040574479796475,
+      "mid_rmse": 0.31835262037353274,
+      "free_rmse": 0.2821342347349577,
+      "nrmse_speed": 0.03392312671110291,
+      "picp_95": 0.5894604417109309,
+      "mpiw_95": 0.12733165858778725,
+      "validity_flag": "VALID",
+      "latency_ms": 39.08590000355616
+    },
+    {
+      "geometry": "isolated_building",
+      "method": "gappy_pod_fault_aware",
+      "wake_rmse": 0.2744361971541443,
+      "mid_rmse": 0.14510863637943727,
+      "free_rmse": 0.10943828218079288,
+      "nrmse_speed": 0.01851011353692928,
+      "picp_95": 0.9658466126176498,
+      "mpiw_95": 0.18508978843641083,
+      "validity_flag": "DEGRADED",
+      "latency_ms": 9.909100001095794
+    },
+    {
+      "geometry": "isolated_building",
+      "method": "gp",
+      "wake_rmse": 4.10571394574696,
+      "mid_rmse": 0.8608421976678032,
+      "free_rmse": 1.6239255211901227,
+      "nrmse_speed": 0.23576878428882708,
+      "picp_95": 0.9502842232783525,
+      "mpiw_95": 2.7860536226061012,
+      "validity_flag": "VALID",
+      "latency_ms": 641.6663999989396
+    },
+    {
+      "geometry": "isolated_building",
+      "method": "idw",
+      "wake_rmse": 3.781363575868085,
+      "mid_rmse": 0.775000823126722,
+      "free_rmse": 1.3840403417744154,
+      "nrmse_speed": 0.2148244291969263,
+      "picp_95": 0.9111452800298201,
+      "mpiw_95": 1.8761101335905073,
+      "validity_flag": "VALID",
+      "latency_ms": 36.419199997908436
+    },
+    {
+      "geometry": "isolated_building",
+      "method": "rbf",
+      "wake_rmse": 2.9256916059277134,
+      "mid_rmse": 2.3097322224313035,
+      "free_rmse": 2.4315253092195266,
+      "nrmse_speed": 0.2580188783683628,
+      "picp_95": 0.7598080328021619,
+      "mpiw_95": 1.3293934509283702,
+      "validity_flag": "VALID",
+      "latency_ms": 15.42380000319099
+    },
+    {
+      "geometry": "urban_canyon",
+      "method": "gappy_pod",
+      "wake_rmse": 1.010171945712103,
+      "mid_rmse": 0.9334980204040569,
+      "free_rmse": 1.001475764768377,
+      "nrmse_speed": 0.09985282063892159,
+      "picp_95": 0.4770904925544101,
+      "mpiw_95": 0.12791174419985088,
+      "validity_flag": "VALID",
+      "latency_ms": 8.32030000310624
+    },
+    {
+      "geometry": "urban_canyon",
+      "method": "gappy_pod_fault_aware",
+      "wake_rmse": 0.9680493722737518,
+      "mid_rmse": 0.6746983927343515,
+      "free_rmse": 0.6356557005226724,
+      "nrmse_speed": 0.0771922913450172,
+      "picp_95": 0.4943680794196258,
+      "mpiw_95": 0.11202252009457161,
+      "validity_flag": "ABSTAIN",
+      "latency_ms": 12.10480000008829
+    },
+    {
+      "geometry": "urban_canyon",
+      "method": "gp",
+      "wake_rmse": 3.8072689743293973,
+      "mid_rmse": 2.487954019182561,
+      "free_rmse": 3.7391181824188005,
+      "nrmse_speed": 0.32886127301084317,
+      "picp_95": 0.95823787705231,
+      "mpiw_95": 3.9732114201356388,
+      "validity_flag": "VALID",
+      "latency_ms": 492.18009999458445
+    },
+    {
+      "geometry": "urban_canyon",
+      "method": "idw",
+      "wake_rmse": 3.355899714191266,
+      "mid_rmse": 2.3214188165275194,
+      "free_rmse": 3.4541311101867693,
+      "nrmse_speed": 0.29988202745274883,
+      "picp_95": 0.8233104238258877,
+      "mpiw_95": 2.621563447813969,
+      "validity_flag": "VALID",
+      "latency_ms": 38.594599995121825
+    },
+    {
+      "geometry": "urban_canyon",
+      "method": "rbf",
+      "wake_rmse": 1.7927517054875992,
+      "mid_rmse": 2.6875739267742844,
+      "free_rmse": 5.037650597762554,
+      "nrmse_speed": 0.3376588578050609,
+      "picp_95": 0.7047059946544483,
+      "mpiw_95": 1.6589248761753874,
+      "validity_flag": "VALID",
+      "latency_ms": 14.978300001530442
+    },
+    {
+      "geometry": "building_cluster",
+      "method": "gappy_pod",
+      "wake_rmse": 0.38412877396610745,
+      "mid_rmse": 0.3651337293263807,
+      "free_rmse": 0.40396377087783064,
+      "nrmse_speed": 0.03789489729342332,
+      "picp_95": 0.5904924728118915,
+      "mpiw_95": 0.12926216396748846,
+      "validity_flag": "DEGRADED",
+      "latency_ms": 22.839299999759533
+    },
+    {
+      "geometry": "building_cluster",
+      "method": "gappy_pod_fault_aware",
+      "wake_rmse": 0.3744378590823474,
+      "mid_rmse": 0.2534577913055224,
+      "free_rmse": 0.2205198672034906,
+      "nrmse_speed": 0.02807585511088639,
+      "picp_95": 0.3933608776178943,
+      "mpiw_95": 0.08186672510770737,
+      "validity_flag": "ABSTAIN",
+      "latency_ms": 38.01709999970626
+    },
+    {
+      "geometry": "building_cluster",
+      "method": "gp",
+      "wake_rmse": 2.4175120335773386,
+      "mid_rmse": 3.624088419623422,
+      "free_rmse": 5.003493767261608,
+      "nrmse_speed": 0.3772015572479576,
+      "picp_95": 0.8654129268176853,
+      "mpiw_95": 4.025585406804224,
+      "validity_flag": "DEGRADED",
+      "latency_ms": 979.3333000052371
+    },
+    {
+      "geometry": "building_cluster",
+      "method": "idw",
+      "wake_rmse": 2.404728669344326,
+      "mid_rmse": 3.562940340253478,
+      "free_rmse": 4.780756845558944,
+      "nrmse_speed": 0.3667519254063991,
+      "picp_95": 0.8431400484399487,
+      "mpiw_95": 3.5376190590267953,
+      "validity_flag": "DEGRADED",
+      "latency_ms": 32.0207000040682
+    },
+    {
+      "geometry": "building_cluster",
+      "method": "rbf",
+      "wake_rmse": 3.6657718702661652,
+      "mid_rmse": 3.867006213702251,
+      "free_rmse": 4.0263904251006615,
+      "nrmse_speed": 0.38489854536170537,
+      "picp_95": 0.5392031153535641,
+      "mpiw_95": 1.9557402217763031,
+      "validity_flag": "DEGRADED",
+      "latency_ms": 15.299400001822505
+    }
+  ]
+}

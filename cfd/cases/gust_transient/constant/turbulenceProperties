@@ -1,0 +1,31 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      turbulenceProperties;
+}
+
+simulationType  RAS;
+
+// ---------------------------------------------------------------------------
+// Turbulence closure. k-omega SST RANS is the default (robust, TRL-4 testbed
+// behaviour matching aij_isolated_building).
+//
+// Scale-resolving gust/wake resolution (IDDES/DDES family): switch to e.g.
+//     simulationType  RAS;
+//     RASModel        kOmegaSSTDDES;
+// and re-mesh finer in the wake (snappyHexMeshDict refinementRegions already
+// refines the wake box) with a smaller deltaT so that Co = O(1) on the LES
+// cells. pimpleFoam advances both RANS and scale-resolving closures.
+// ---------------------------------------------------------------------------
+
+RAS
+{
+    RASModel        kOmegaSST;
+    // RASModel        kOmegaSSTDDES;   // uncomment for delayed-DDES (scale-resolving)
+    turbulence      on;
+    printCoeffs     on;
+}

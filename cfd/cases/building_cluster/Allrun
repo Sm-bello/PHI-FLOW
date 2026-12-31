@@ -1,0 +1,41 @@
+#!/bin/sh
+cd "${0%/*}" || exit 1
+. "${WM_PROJECT_DIR:?Source OpenFOAM bashrc first}/bin/tools/RunFunctions"
+
+# --- Geometry: watertight STL from phi_flow.geometry.make_building_cluster ---
+# Building cluster: 4 buildings, interference wakes
+#   high_rise_core   16x16 m,   H = 32 m   (x [-8,8],   y [-8,8])
+#   west_low         14x20 m,   H = 14 m   (x [-32,-18], y [-18,2])
+#   east_low         14x18 m,   H = 12 m   (x [18,32],   y [4,22])
+#   se_mid           12x14 m,   H = 18 m   (x [16,28],   y [-24,-10])
+if [ ! -f constant/triSurface/buildings.stl ]; then
+    echo "Generating constant/triSurface/buildings.stl from phi_flow.geometry.make_building_cluster ..."
+    PYTHON_CMD=python3
+    command -v python3 >/dev/null 2>&1 || PYTHON_CMD=python
+    $PYTHON_CMD - <<'PYEOF'
+from pathlib import Path
+from phi_flow.geometry import make_building_cluster
+
+geom = make_building_cluster()
+out = Path("constant/triSurface/buildings.stl")
+out.parent.mkdir(parents=True, exist_ok=True)
+geom.export_stl(out)
+print(f"Wrote {out} ({len(geom.buildings)} buildings)")
+PYEOF
+fi
+
+if [ ! -f constant/triSurface/buildings.stl ]; then
+    echo "ERROR: constant/triSurface/buildings.stl is missing and could not be generated."
+    echo "Install phi-flow-core (src/phi_flow) and re-run, or export the STL manually:"
+    echo "  from phi_flow.geometry import make_building_cluster"
+    echo "  make_building_cluster().export_stl('constant/triSurface/buildings.stl')"
+    exit 1
+fi
+
+runApplication blockMesh
+runApplication surfaceFeatureExtract
+runApplication snappyHexMesh -overwrite
+runApplication checkMesh
+runApplication simpleFoam
+runApplication postProcess -func forces_buildings -latestTime
+runApplication postProcess -func probes_cluster_wake -latestTime

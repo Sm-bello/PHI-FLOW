@@ -17,10 +17,6 @@ from abc import ABC, abstractmethod
 from typing import Sequence
 
 import numpy as np
-from scipy.interpolate import RBFInterpolator
-from scipy.spatial import cKDTree
-from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
 
 from phi_flow.contracts import (
     FlowField,
@@ -88,6 +84,8 @@ def _compute_validity(
     vmap = np.zeros(fluid_mask.shape, dtype=np.uint8)
     if n_usable < min_sensors or len(sensor_pts) == 0:
         return ValidityFlag.ABSTAIN, vmap
+
+    from scipy.spatial import cKDTree  # noqa: PLC0415
 
     tree = cKDTree(sensor_pts)
     dists, _ = tree.query(grid_pts)
@@ -284,9 +282,23 @@ class RBFReconstructor(BaseReconstructor):
             fallback.notes["fallback"] = "idw_insufficient_points"
             return fallback
 
-        rbf = RBFInterpolator(pts, vals, kernel=self.kernel, smoothing=self.smoothing)
-        grid_pts = template.grid_points
-        pred = rbf(grid_pts)
+        from scipy.interpolate import RBFInterpolator  # noqa: PLC0415
+        from scipy.spatial import cKDTree  # noqa: PLC0415
+
+        try:
+            rbf = RBFInterpolator(pts, vals, kernel=self.kernel, smoothing=self.smoothing)
+            grid_pts = template.grid_points
+            pred = rbf(grid_pts)
+        except np.linalg.LinAlgError:
+            # Degenerate/sparse sensor layout (e.g. coplanar rooftop points at N=4)
+            # makes the thin-plate-spline system singular: degrade gracefully to IDW
+            # instead of crashing the pipeline.
+            fallback = IDWReconstructor(power=2.0, eps_m=2.0, robust_gating=self.robust_gating).reconstruct(
+                template, obs
+            )
+            fallback.method_name = self.name
+            fallback.notes["fallback"] = "rbf_singular_matrix"
+            return fallback
         # Clip extreme polynomial extrapolation spikes outside domain
         v_cap = 2.5 * max(template.reference_speed, 1.0)
         pred = np.clip(pred, -v_cap, v_cap)
@@ -348,6 +360,9 @@ class GPReconstructor(BaseReconstructor):
         sigs_full = np.zeros((grid_pts.shape[0], 3), dtype=np.float64)
         ls_fitted: list[float] = []
         noise_init = max(float(np.mean(stds**2)) if stds.size else 0.04, 1e-3)
+
+        from sklearn.gaussian_process import GaussianProcessRegressor  # noqa: PLC0415
+        from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel  # noqa: PLC0415
 
         for comp in range(3):
             y = vals[:, comp]
@@ -457,6 +472,8 @@ class GappyPODReconstructor(BaseReconstructor):
                 (self.modes_ * (self.singular_values_ / np.sqrt(max(len(self.singular_values_), 1)))) ** 2, axis=1
             )
         else:
+            from scipy.spatial import cKDTree  # noqa: PLC0415
+
             tree = cKDTree(self._fluid_xyz)
             _, idx = tree.query(pts)
             row_idx = np.concatenate([idx, idx + n_f, idx + 2 * n_f])
@@ -716,6 +733,8 @@ class FaultAwareGappyPODReconstructor(GappyPODReconstructor):
 
         if len(pts) == 0:
             return super().reconstruct(template, obs)
+
+        from scipy.spatial import cKDTree  # noqa: PLC0415
 
         tree = cKDTree(self._fluid_xyz)
         _, idx = tree.query(pts)

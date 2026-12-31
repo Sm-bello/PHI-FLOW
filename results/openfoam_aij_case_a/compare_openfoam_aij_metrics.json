@@ -1,0 +1,326 @@
+{
+  "project": "PHI-FLOW",
+  "lab": "Physics Hybrid Integrity Lab (PHI Lab), Nigeria",
+  "evidence_label": "CFD_RANS_UNCONVERGED; AIJ experiment = placeholder (synthetic stand-in)",
+  "cfd_solver": "OpenFOAM v2406 simpleFoam, kOmegaSST RAS",
+  "cfd_cells": 50056,
+  "building": {
+    "H_m": 20.0,
+    "W_m": 10.0,
+    "D_m": 10.0
+  },
+  "reference": {
+    "U_ref_mps": 8.0,
+    "z_ref_m": 20.0,
+    "z0_m": 0.5
+  },
+  "aij_source": "PLACEHOLDER \u2014 AIJ Case A isolated building (Meng & Hibi 1998; Tominaga et al. 2008)",
+  "aij_status": "synthetic stand-in, not experimental",
+  "surface_pressure": {
+    "taps": [
+      {
+        "tap": "windward_peak",
+        "location_m": [
+          -5.0,
+          0.0,
+          10.0
+        ],
+        "Cp_experiment": 0.72,
+        "Cp_uncertainty": 0.04,
+        "Cp_cfd": null,
+        "Cp_error": null,
+        "within_uncertainty": null,
+        "status": "missing_cfd_surface_tap"
+      },
+      {
+        "tap": "leeward_suction",
+        "location_m": [
+          5.0,
+          0.0,
+          10.0
+        ],
+        "Cp_experiment": -0.45,
+        "Cp_uncertainty": 0.05,
+        "Cp_cfd": null,
+        "Cp_error": null,
+        "within_uncertainty": null,
+        "status": "missing_cfd_surface_tap"
+      },
+      {
+        "tap": "side_face",
+        "location_m": [
+          0.0,
+          5.0,
+          10.0
+        ],
+        "Cp_experiment": -0.25,
+        "Cp_uncertainty": 0.04,
+        "Cp_cfd": null,
+        "Cp_error": null,
+        "within_uncertainty": null,
+        "status": "missing_cfd_surface_tap"
+      },
+      {
+        "tap": "roof",
+        "location_m": [
+          0.0,
+          0.0,
+          20.0
+        ],
+        "Cp_experiment": -0.55,
+        "Cp_uncertainty": 0.06,
+        "Cp_cfd": null,
+        "Cp_error": null,
+        "within_uncertainty": null,
+        "status": "missing_cfd_surface_tap"
+      }
+    ],
+    "n_missing": 4
+  },
+  "wake_profiles": {
+    "2": {
+      "x_over_h": 2.0,
+      "x_target_m": 40.0,
+      "cfd_station_x_m": 40.0,
+      "station_offset_m": 0.0,
+      "wake_height_m": null,
+      "status": "single_height_wake_only",
+      "z": [
+        2.0,
+        5.0,
+        10.0,
+        15.0,
+        20.0
+      ],
+      "U_experiment": [
+        1.2,
+        2.4,
+        3.9,
+        5.8,
+        7.2
+      ],
+      "U_uncertainty": [
+        0.12,
+        0.1,
+        0.08,
+        0.07,
+        0.06
+      ],
+      "U_cfd": [
+        2.10557,
+        2.10557,
+        2.10557,
+        2.10557,
+        2.10557
+      ],
+      "metrics": {
+        "n": 5,
+        "rmse": 2.9573215964619064,
+        "mae": 2.356658,
+        "nrmse": 0.3696651995577383,
+        "max_abs_error": 5.09443,
+        "mape_percent": 53.6392300324197,
+        "pearson_r": null
+      }
+    },
+    "5": {
+      "x_over_h": 5.0,
+      "x_target_m": 100.0,
+      "cfd_station_x_m": 90.0,
+      "station_offset_m": 10.0,
+      "wake_height_m": null,
+      "status": "single_height_wake_only",
+      "z": [
+        2.0,
+        5.0,
+        10.0,
+        15.0,
+        20.0
+      ],
+      "U_experiment": [
+        2.1,
+        3.6,
+        5.4,
+        6.8,
+        7.5
+      ],
+      "U_uncertainty": [
+        0.11,
+        0.09,
+        0.07,
+        0.06,
+        0.05
+      ],
+      "U_cfd": [
+        4.78973,
+        4.78973,
+        4.78973,
+        4.78973,
+        4.78973
+      ],
+      "metrics": {
+        "n": 5,
+        "rmse": 2.0203605304252013,
+        "mae": 1.8420540000000003,
+        "nrmse": 0.25254506630315016,
+        "max_abs_error": 2.7102700000000004,
+        "mape_percent": 47.626292051042626,
+        "pearson_r": null
+      }
+    },
+    "10": {
+      "x_over_h": 10.0,
+      "x_target_m": 200.0,
+      "cfd_station_x_m": 90.0,
+      "station_offset_m": 110.0,
+      "wake_height_m": null,
+      "status": "single_height_wake_only",
+      "z": [
+        2.0,
+        5.0,
+        10.0,
+        15.0,
+        20.0
+      ],
+      "U_experiment": [
+        3.2,
+        4.8,
+        6.2,
+        7.3,
+        7.7
+      ],
+      "U_uncertainty": [
+        0.1,
+        0.08,
+        0.06,
+        0.05,
+        0.04
+      ],
+      "U_cfd": [
+        4.78973,
+        4.78973,
+        4.78973,
+        4.78973,
+        4.78973
+      ],
+      "metrics": {
+        "n": 5,
+        "rmse": 1.9640435516810721,
+        "mae": 1.6861620000000002,
+        "nrmse": 0.24550544396013402,
+        "max_abs_error": 2.9102700000000006,
+        "mape_percent": 28.964457143120175,
+        "pearson_r": null
+      }
+    }
+  },
+  "leeward_vertical": {
+    "status": "supplemental_cfd_only",
+    "note": "AIJ placeholder has no x/H = 1 profile; CFD leeward vertical reported for shape reference.",
+    "z": [
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0,
+      7.0,
+      8.0,
+      9.0,
+      10.0,
+      11.0,
+      12.0,
+      13.0,
+      14.0,
+      15.0,
+      16.0,
+      17.0,
+      18.0,
+      19.0,
+      20.0,
+      21.0,
+      22.0,
+      23.0,
+      24.0,
+      25.0,
+      26.0,
+      27.0,
+      28.0,
+      29.0,
+      30.0,
+      31.0,
+      32.0,
+      33.0,
+      34.0,
+      35.0,
+      36.0,
+      37.0,
+      38.0,
+      39.0,
+      40.0,
+      41.0,
+      42.0,
+      43.0,
+      44.0,
+      45.0
+    ],
+    "U_cfd": [
+      -0.578014,
+      -1.04151,
+      -0.974795,
+      -0.887013,
+      -0.750551,
+      -0.650679,
+      -0.598732,
+      -0.574763,
+      -0.573507,
+      -0.551808,
+      -0.509418,
+      -0.412734,
+      -0.25292,
+      -0.0213458,
+      0.337389,
+      0.76618,
+      1.43177,
+      2.10524,
+      3.24637,
+      4.38749,
+      5.52399,
+      6.63929,
+      7.49275,
+      8.05556,
+      8.56004,
+      8.73626,
+      8.91249,
+      9.02667,
+      9.11703,
+      9.19925,
+      9.26286,
+      9.32648,
+      9.38344,
+      9.43804,
+      9.49142,
+      9.53991,
+      9.5884,
+      9.63568,
+      9.68174,
+      9.72781,
+      9.77125,
+      9.81413,
+      9.85701,
+      9.89859,
+      9.94017
+    ],
+    "min_U_cfd": -1.04151,
+    "min_U_cfd_z": 2.0,
+    "metrics": {
+      "n": 45,
+      "rmse": 0.0,
+      "mae": 0.0,
+      "nrmse": 0.0,
+      "max_abs_error": 0.0,
+      "mape_percent": 0.0,
+      "pearson_r": 1.0
+    }
+  }
+}

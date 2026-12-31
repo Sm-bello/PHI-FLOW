@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from typing import Sequence
 
 import numpy as np
 
@@ -25,6 +26,23 @@ def _abl_speed(z: np.ndarray, u_ref: float, z_ref: float, z0: float) -> np.ndarr
     return u_ref * np.log((z_safe + z0) / z0) / np.log((z_ref + z0) / z0)
 
 
+def _gust_modulation_factor(modulation: str, t_s: float, period_s: float, phase_deg: float) -> float:
+    """Dimensionless gust envelope in [0, 1] applied to ``gust_amplitude`` at time ``t_s``.
+
+    - ``"none"``: steady (constant) gust, factor 1.0 — preserves the legacy behaviour.
+    - ``"sinusoidal"``: smooth oscillation 0..1 with the given period/phase.
+    - ``"pulse"``: 25% duty-cycle gust burst each period.
+    """
+    if modulation == "none":
+        return 1.0
+    if modulation == "sinusoidal":
+        return float(0.5 * (1.0 + np.sin(2.0 * np.pi * t_s / max(period_s, 1e-6) + np.deg2rad(phase_deg))))
+    if modulation == "pulse":
+        phase = (t_s / max(period_s, 1e-6)) % 1.0
+        return 1.0 if phase < 0.25 else 0.0
+    raise ValueError(f"Unknown gust_modulation={modulation!r}; expected 'none', 'sinusoidal' or 'pulse'.")
+
+
 def generate_analytical_urban_flow(
     geometry: UrbanGeometry,
     nx: int = 34,
@@ -37,23 +55,47 @@ def generate_analytical_urban_flow(
     gust_amplitude: float = 0.0,
     seed: int = 42,
     case_id: str | None = None,
+    *,
+    timestamp_s: float = 0.0,
+    gust_modulation: str = "none",
+    gust_period_s: float = 10.0,
+    gust_phase_deg: float = 0.0,
+    wind_dir_ramp_deg_per_s: float = 0.0,
 ) -> FlowField:
     """Generate a physically motivated 3D urban flow field with ABL shear, speedup & wakes.
 
     Parameters
     ----------
     wind_dir_deg:
-        Direction the wind blows TOWARD in ENU (0 deg = +x East, 90 deg = +y North).
+        Direction the wind blows TOWARD in ENU at ``t = 0`` (0 deg = +x East, 90 deg = +y North).
     gust_amplitude:
         Optional localized coherent gust perturbation magnitude (m/s).
+    timestamp_s:
+        Simulation time of this snapshot (s), stored on ``FlowField.timestamp_s`` and used by the
+        time-varying modulation below.
+    gust_modulation:
+        ``"none"`` (steady), ``"sinusoidal"`` or ``"pulse"``. Modulates ``gust_amplitude`` over time.
+    gust_period_s:
+        Period of the gust modulation (s).
+    gust_phase_deg:
+        Phase offset of the sinusoidal gust modulation (deg).
+    wind_dir_ramp_deg_per_s:
+        Slow wind-direction ramp (deg/s) applied on top of ``wind_dir_deg``: direction(t) =
+        wind_dir_deg + wind_dir_ramp_deg_per_s * t. Models veering / transient wind shifts.
     """
     x, y, z = geometry.make_grid(nx=nx, ny=ny, nz=nz)
     xx, yy, zz = np.meshgrid(x, y, z, indexing="ij")
     sdf = geometry.compute_sdf(x, y, z)
     solid_mask = sdf <= 0.0
 
+    t_s = float(timestamp_s)
+    # Time-varying effective boundary conditions (steady when all modulation params are default)
+    eff_wind_dir = wind_dir_deg + wind_dir_ramp_deg_per_s * t_s
+    gust_factor = _gust_modulation_factor(gust_modulation, t_s, gust_period_s, gust_phase_deg)
+    eff_gust_amplitude = gust_amplitude * gust_factor
+
     # Unit flow direction vector in XY
-    th = np.deg2rad(wind_dir_deg)
+    th = np.deg2rad(eff_wind_dir)
     ex, ey = np.cos(th), np.sin(th)
     px, py = -ey, ex  # cross-wind unit vector
 
@@ -146,15 +188,15 @@ def generate_analytical_urban_flow(
     v = v * wall_blend
     w = w * wall_blend
 
-    # Optional localized coherent gust (e.g., transient corridor gust test)
-    if gust_amplitude != 0.0:
+    # Optional localized coherent gust (steady or time-modulated, e.g. transient corridor gust)
+    if eff_gust_amplitude != 0.0:
         x_g = 0.4 * (x[0] + x[-1]) + 15.0
         y_g = 0.0
         z_g = min(0.75 * geometry.max_height, z[-1] - 5.0)
         g_env = np.exp(-((xx - x_g) / 14.0) ** 2 - ((yy - y_g) / 10.0) ** 2 - ((zz - z_g) / 7.0) ** 2)
-        u = u + gust_amplitude * g_env * ex
-        v = v + gust_amplitude * g_env * ey
-        w = w - 0.35 * gust_amplitude * g_env
+        u = u + eff_gust_amplitude * g_env * ex
+        v = v + eff_gust_amplitude * g_env * ey
+        w = w - 0.35 * eff_gust_amplitude * g_env
 
     # Enforce hard no-slip inside solid buildings
     u[solid_mask] = 0.0
@@ -162,8 +204,13 @@ def generate_analytical_urban_flow(
     w[solid_mask] = 0.0
     p[solid_mask] = 0.0
 
+    unsteady = gust_modulation != "none" or wind_dir_ramp_deg_per_s != 0.0
+    time_suffix = f"_t{t_s:g}s" if (unsteady or t_s != 0.0) else ""
     prov = ExperimentProvenance(
-        case_id=case_id or f"{geometry.name}_u{u_ref:.1f}_dir{wind_dir_deg:.0f}",
+        case_id=case_id
+        or f"{geometry.name}_u{u_ref:.1f}_dir{wind_dir_deg:.0f}"
+        + ("_unsteady" if unsteady else "")
+        + time_suffix,
         source_type="SYNTHETIC_ANALYTICAL_BASELINE",
         solver="phi_flow.reference.generate_analytical_urban_flow",
         solver_version="0.1.0",
@@ -173,7 +220,13 @@ def generate_analytical_urban_flow(
             "z_ref_m": z_ref,
             "z0_m": z0,
             "wind_dir_deg_toward": wind_dir_deg,
+            "wind_dir_deg_toward_at_t": eff_wind_dir,
+            "wind_dir_ramp_deg_per_s": wind_dir_ramp_deg_per_s,
             "gust_amplitude_mps": gust_amplitude,
+            "gust_amplitude_at_t_mps": eff_gust_amplitude,
+            "gust_modulation": gust_modulation,
+            "gust_period_s": gust_period_s,
+            "gust_phase_deg": gust_phase_deg,
             "abl_profile": "neutral_log_law",
         },
         mesh_info={"nx": nx, "ny": ny, "nz": nz, "n_solid": int(solid_mask.sum()), "n_fluid": int((~solid_mask).sum())},
@@ -182,6 +235,7 @@ def generate_analytical_urban_flow(
         notes=(
             "Analytical canonical urban-flow baseline for CPU-first testing and benchmarking. "
             "NOT a converged Navier-Stokes CFD solution."
+            + (" Time-varying snapshot (gust modulation / direction ramp)." if unsteady else "")
         ),
     )
 
@@ -197,8 +251,68 @@ def generate_analytical_urban_flow(
         provenance=prov,
         p=p,
         sdf=sdf,
-        timestamp_s=0.0,
+        timestamp_s=t_s,
     )
+
+
+def generate_unsteady_flow_sequence(
+    geometry: UrbanGeometry,
+    times_s: Sequence[float],
+    nx: int = 34,
+    ny: int = 22,
+    nz: int = 14,
+    u_ref: float = 8.0,
+    z_ref: float = 20.0,
+    z0: float = 0.5,
+    wind_dir_deg: float = 0.0,
+    gust_amplitude: float = 0.0,
+    gust_modulation: str = "sinusoidal",
+    gust_period_s: float = 10.0,
+    gust_phase_deg: float = 0.0,
+    wind_dir_ramp_deg_per_s: float = 0.0,
+    seed: int = 42,
+    case_id: str | None = None,
+) -> list[FlowField]:
+    """Generate a sequence of snapshots at the given times, each stamped with ``timestamp_s``.
+
+    All snapshots share the grid and geometry (required for offline POD training), while the
+    effective wind direction and gust amplitude evolve with time according to the modulation
+    parameters. Useful as synthetic unsteady reference fields for reconstruction benchmarks.
+    """
+    times = [float(t) for t in times_s]
+    if len(times) < 1:
+        raise ValueError("times_s must be non-empty.")
+    if any(b <= a for a, b in zip(times, times[1:])):
+        raise ValueError("times_s must be strictly increasing.")
+
+    fields: list[FlowField] = []
+    for k, t in enumerate(times):
+        step_case_id = (
+            case_id
+            if case_id is not None and len(times) == 1
+            else f"{case_id or geometry.name}_unsteady_t{t:g}s"
+        )
+        fields.append(
+            generate_analytical_urban_flow(
+                geometry=geometry,
+                nx=nx,
+                ny=ny,
+                nz=nz,
+                u_ref=u_ref,
+                z_ref=z_ref,
+                z0=z0,
+                wind_dir_deg=wind_dir_deg,
+                gust_amplitude=gust_amplitude,
+                seed=seed + k,
+                case_id=step_case_id,
+                timestamp_s=t,
+                gust_modulation=gust_modulation,
+                gust_period_s=gust_period_s,
+                gust_phase_deg=gust_phase_deg,
+                wind_dir_ramp_deg_per_s=wind_dir_ramp_deg_per_s,
+            )
+        )
+    return fields
 
 
 def generate_training_snapshot_library(

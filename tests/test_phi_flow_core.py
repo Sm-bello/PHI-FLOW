@@ -27,6 +27,7 @@ from phi_flow.reconstruction import (
 from phi_flow.reference import (
     generate_analytical_urban_flow,
     generate_training_snapshot_library,
+    generate_unsteady_flow_sequence,
 )
 from phi_flow.sensors import inject_faults, inject_typed_faults, place_sensors, sample_virtual_sensors
 from phi_flow.validation import (
@@ -71,6 +72,50 @@ def test_flow_field_serialization_round_trip(tmp_path) -> None:
     np.testing.assert_allclose(loaded.u, ff.u)
     np.testing.assert_array_equal(loaded.solid_mask, ff.solid_mask)
     assert loaded.provenance.case_id == ff.provenance.case_id
+
+
+def test_unsteady_flow_sequence_timestamps_and_modulation() -> None:
+    """Time-varying snapshots carry timestamp_s and evolve with gust/direction modulation."""
+    geom = make_isolated_building()
+    times = [0.0, 2.0, 4.0, 8.0]
+    fields = generate_unsteady_flow_sequence(
+        geom,
+        times_s=times,
+        nx=14,
+        ny=10,
+        nz=8,
+        u_ref=8.0,
+        wind_dir_deg=0.0,
+        gust_amplitude=2.0,
+        gust_modulation="sinusoidal",
+        gust_period_s=8.0,
+        wind_dir_ramp_deg_per_s=2.0,
+        seed=42,
+    )
+    assert len(fields) == 4
+    for fld, t in zip(fields, times):
+        assert fld.timestamp_s == t
+        assert fld.provenance.is_synthetic is True
+        assert fld.provenance.source_type == "SYNTHETIC_ANALYTICAL_BASELINE"
+        assert np.all(fld.u[fld.solid_mask] == 0.0)
+        assert "gust_modulation" in fld.provenance.boundary_conditions
+
+    # Snapshots must evolve: gust + direction ramp change the flow.
+    assert not np.allclose(fields[0].u, fields[2].u)
+
+    # Aloft freestream point: direction rotates with the ramp (~16 deg over 8 s).
+    i, j, kk = 13, 0, 7  # far downwind aloft corner, outside the building wake
+    dir0 = np.arctan2(fields[0].v[i, j, kk], fields[0].u[i, j, kk])
+    dir1 = np.arctan2(fields[-1].v[i, j, kk], fields[-1].u[i, j, kk])
+    assert abs(np.rad2deg(dir1 - dir0)) > 5.0
+
+    # Steady modulation = legacy behaviour preserved, timestamp still recorded.
+    steady = generate_analytical_urban_flow(geom, nx=14, ny=10, nz=8, timestamp_s=3.0)
+    assert steady.timestamp_s == 3.0
+    assert steady.provenance.boundary_conditions["gust_modulation"] == "none"
+    no_gust = generate_analytical_urban_flow(geom, nx=14, ny=10, nz=8, gust_amplitude=0.0)
+    with_gust = generate_analytical_urban_flow(geom, nx=14, ny=10, nz=8, gust_amplitude=2.0)
+    assert not np.allclose(no_gust.u, with_gust.u)
 
 
 def test_sensor_placement_noise_and_faults() -> None:
@@ -130,6 +175,27 @@ def test_abstains_when_sensors_lost() -> None:
     obs_dead = inject_faults(obs, dropout_frac=0.9, seed=2)
     res = IDWReconstructor().reconstruct(truth, obs_dead)
     assert res.validity_flag == ValidityFlag.ABSTAIN
+
+
+def test_abstains_below_minimum_usable_sensors() -> None:
+    """Fewer than min_sensors(3) usable sensors forces ABSTAIN for every method."""
+    geom = make_isolated_building()
+    truth = generate_analytical_urban_flow(geom, nx=14, ny=10, nz=8)
+    net = place_sensors(truth, n_sensors=2, strategy="random", seed=1)
+    obs = sample_virtual_sensors(truth, net, noise_std_mps=0.0, seed=2)
+    models = [
+        IDWReconstructor(),
+        RBFReconstructor(),
+        GPReconstructor(length_scale_init=20.0),
+        GappyPODReconstructor(
+            n_modes=2,
+            ridge=0.1,
+        ).fit(generate_training_snapshot_library(geom, nx=14, ny=10, nz=8, u_refs=(6.0, 9.0))),
+    ]
+    for m in models:
+        res = m.reconstruct(truth, obs)
+        assert res.validity_flag == ValidityFlag.ABSTAIN, f"{m.name} did not ABSTAIN with 2 usable sensors"
+        assert np.all(res.validity_map == 0)
 
 
 def test_trajectory_exposure_query() -> None:

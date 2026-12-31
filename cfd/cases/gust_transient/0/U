@@ -1,0 +1,84 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volVectorField;
+    object      U;
+}
+
+// ---------------------------------------------------------------
+// Transient inlet: sinusoidal gust + optional wind-direction ramp
+//
+//   Speed : U(t) = Uref * (1 + gustAmplitude * sin(2*pi*gustFreq*time + gustPhase))
+//   Dir.  : theta(t) = dirTheta0 + dirRampRate * time   (deg converted internally)
+//
+// Implemented with swak4Foam groovyBC (bundled with ESI OpenFOAM v2212/2312/v2406).
+// The expression is uniform over the inlet patch; Uref is the reference speed at Zref.
+//
+// PLAIN-OPENFOAM FALLBACK (no swak4Foam): replace the inlet block below with the
+// commented atmBoundaryLayerInletVelocity block further down and delete the
+// libs/variables/valueExpression/gradientExpression/fractionExpression lines.
+// ---------------------------------------------------------------
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform (8 0 0);
+
+boundaryField
+{
+    inlet
+    {
+        type            groovyBC;
+        libs            ( "libswak4Foam.so" );
+        valueExpression "(Uref*(1.0+gustAmplitude*sin(2*pi*gustFreq*time+gustPhase))*cos(dirTheta0+dirRampRate*time) Uref*(1.0+gustAmplitude*sin(2*pi*gustFreq*time+gustPhase))*sin(dirTheta0+dirRampRate*time) 0)";
+        gradientExpression "(0 0 0)";
+        fractionExpression "1.0";
+        value           uniform (8 0 0);
+
+        // Gust / ramp control parameters (edit to taste, then retune deltaT via maxCo)
+        variables       "Uref=8.0; gustAmplitude=0.30; gustFreq=0.05; gustPhase=0.0; dirTheta0=0.0; dirRampRate=0.0;";
+    }
+    outlet
+    {
+        type            inletOutlet;
+        inletValue      uniform (0 0 0);
+        value           $internalField;
+    }
+    sides
+    {
+        type            symmetry;
+    }
+    top
+    {
+        type            symmetryPlane;
+    }
+    ground
+    {
+        type            noSlip;
+    }
+    building
+    {
+        type            noSlip;
+    }
+
+    // -----------------------------------------------------------
+    // Steady ABL inlet without gust (OpenFOAM-native, no swak4Foam).
+    // Activate by swapping the inlet block above with this one:
+    /*
+    inlet
+    {
+        type            atmBoundaryLayerInletVelocity;
+        flowDir         (1 0 0);
+        zDir            (0 0 1);
+        Uref            8.0;
+        Zref            20.0;
+        z0              uniform 0.5;
+        d               uniform 0.0;
+        zGround         uniform 0.0;
+        value           $internalField;
+    }
+    */
+    // -----------------------------------------------------------
+}

@@ -1,0 +1,180 @@
+{
+  "residual_audit": [
+    {
+      "final_time": 550,
+      "Ux_init": 1.70408e-05,
+      "Uy_init": 0.00040351,
+      "Uz_init": 0.000247896,
+      "p_init": 0.0015378,
+      "k_init": 9.06815e-05,
+      "eps_or_omega_init": 1.7926e-05,
+      "cont_global": "1.29118e-09",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "quadrant/dir_0"
+    },
+    {
+      "final_time": 450,
+      "Ux_init": 0.000469174,
+      "Uy_init": 0.00145849,
+      "Uz_init": 0.00766696,
+      "p_init": 0.0297761,
+      "k_init": 0.00197256,
+      "eps_or_omega_init": 0.000431093,
+      "cont_global": "5.28628e-09",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "quadrant/dir_15"
+    },
+    {
+      "final_time": 450,
+      "Ux_init": 0.000578142,
+      "Uy_init": 0.000848817,
+      "Uz_init": 0.00799053,
+      "p_init": 0.0299794,
+      "k_init": 0.00212691,
+      "eps_or_omega_init": 0.000554552,
+      "cont_global": "1.60095e-08",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "quadrant/dir_30"
+    },
+    {
+      "final_time": 450,
+      "Ux_init": 0.000531419,
+      "Uy_init": 0.00051704,
+      "Uz_init": 0.00611704,
+      "p_init": 0.0242876,
+      "k_init": 0.00161895,
+      "eps_or_omega_init": 0.000457132,
+      "cont_global": "-8.10842e-08",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "quadrant/dir_45"
+    },
+    {
+      "final_time": 450,
+      "Ux_init": 0.00084227,
+      "Uy_init": 0.000573369,
+      "Uz_init": 0.00792841,
+      "p_init": 0.0297567,
+      "k_init": 0.00211173,
+      "eps_or_omega_init": 0.000549931,
+      "cont_global": "5.06916e-08",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "quadrant/dir_60"
+    },
+    {
+      "final_time": 450,
+      "Ux_init": 0.00142733,
+      "Uy_init": 0.000461432,
+      "Uz_init": 0.00748459,
+      "p_init": 0.0300658,
+      "k_init": 0.00196763,
+      "eps_or_omega_init": 0.000432022,
+      "cont_global": "3.72959e-08",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "quadrant/dir_75"
+    },
+    {
+      "final_time": 450,
+      "Ux_init": 0.000294357,
+      "Uy_init": 1.25616e-05,
+      "Uz_init": 0.000178661,
+      "p_init": 0.00134806,
+      "k_init": 6.07572e-05,
+      "eps_or_omega_init": 1.1882e-05,
+      "cont_global": "8.24312e-10",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "quadrant/dir_90"
+    },
+    {
+      "final_time": 208,
+      "Ux_init": 2.93856e-06,
+      "Uy_init": 8.20547e-05,
+      "Uz_init": 4.47601e-05,
+      "p_init": 9.25297e-05,
+      "k_init": 2.0272e-05,
+      "eps_or_omega_init": 1.64415e-06,
+      "cont_global": "1.8348e-09",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_CONVERGED",
+      "case": "gci_coarse (wl=0, orig)"
+    },
+    {
+      "final_time": 550,
+      "Ux_init": 1.44746e-05,
+      "Uy_init": 0.000300547,
+      "Uz_init": 0.00015915,
+      "p_init": 0.00130691,
+      "k_init": 4.85671e-05,
+      "eps_or_omega_init": 9.02405e-06,
+      "cont_global": "-1.28368e-09",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "gci_coarse_wl1 (new)"
+    },
+    {
+      "final_time": 550,
+      "Ux_init": 1.70408e-05,
+      "Uy_init": 0.00040351,
+      "Uz_init": 0.000247896,
+      "p_init": 0.0015378,
+      "k_init": 9.06815e-05,
+      "eps_or_omega_init": 1.7926e-05,
+      "cont_global": "1.29118e-09",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "gci_medium (wl=1)"
+    },
+    {
+      "final_time": 550,
+      "Ux_init": 2.96456e-05,
+      "Uy_init": 0.000811581,
+      "Uz_init": 0.00047736,
+      "p_init": 0.00226829,
+      "k_init": 0.000160084,
+      "eps_or_omega_init": 3.87137e-05,
+      "cont_global": "1.51588e-09",
+      "trailing_bounding": 0,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "gci_fine (wl=1)"
+    },
+    {
+      "final_time": 306,
+      "Ux_init": 7.49603e-07,
+      "Uy_init": 1.45111e-05,
+      "Uz_init": 5.60605e-05,
+      "p_init": 3.86807e-05,
+      "k_init": 9.15399e-05,
+      "eps_or_omega_init": 1.07588e-06,
+      "cont_global": "3.20847e-10",
+      "trailing_bounding": 2,
+      "status_label": "CFD_RANS_UNCONVERGED",
+      "case": "isolated_v02 (kOmegaSST)"
+    }
+  ],
+  "symmetry_check": [
+    {
+      "pair": "0<->90",
+      "rmse_mps": 0.01503,
+      "nrmse_pct": 0.1639,
+      "max_abs_mps": 0.30324
+    },
+    {
+      "pair": "15<->75",
+      "rmse_mps": 0.02646,
+      "nrmse_pct": 0.2877,
+      "max_abs_mps": 0.25369
+    },
+    {
+      "pair": "30<->60",
+      "rmse_mps": 0.01302,
+      "nrmse_pct": 0.1411,
+      "max_abs_mps": 0.15921
+    }
+  ]
+}

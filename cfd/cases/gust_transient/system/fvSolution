@@ -1,0 +1,87 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSolution;
+}
+
+// ---------------------------------------------------------------------------
+// Linear solvers and PIMPLE (transient SIMPLE) controls.
+//
+// PIMPLE is used because the case is transient: nOuterCorrectors re-couples
+// pressure-velocity each time step, which matters while the gust front
+// sweeps the domain. ResidualControl below is read by the SIMPLE sub-dict
+// and acts as a per-outer-corrector convergence guide for p/U/k/omega.
+// ---------------------------------------------------------------------------
+
+solvers
+{
+    p
+    {
+        solver          GAMG;
+        tolerance       1e-07;
+        relTol          0.01;
+        smoother        GaussSeidel;
+        nPreSweeps      2;
+        nPostSweeps     2;
+        nFinestSweeps   2;
+    }
+    pFinal
+    {
+        $p;
+        relTol          0;
+    }
+    "(U|k|omega)"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-07;
+        relTol          0.05;
+    }
+    "(U|k|omega)Final"
+    {
+        $"{U|k|omega}";
+        relTol          0;
+    }
+}
+
+SIMPLE
+{
+    nNonOrthogonalCorrectors 2;
+    consistent      yes;
+    pRefCell        0;
+    pRefValue       0;
+    residualControl
+    {
+        p               1e-4;
+        U               1e-4;
+        "(k|omega)"     1e-4;
+    }
+    maxIter           100;
+}
+
+PIMPLE
+{
+    nOuterCorrectors  3;
+    nCorrectors       2;
+    nNonOrthogonalCorrectors 2;
+    pRefCell          0;
+    pRefValue         0;
+}
+
+relaxationFactors
+{
+    fields
+    {
+        p               0.3;
+    }
+    equations
+    {
+        U               0.6;
+        k               0.4;
+        omega           0.4;
+    }
+}

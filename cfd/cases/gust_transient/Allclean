@@ -1,0 +1,11 @@
+#!/bin/sh
+cd "${0%/*}" || exit 1
+. "${WM_PROJECT_DIR:?Source the OpenFOAM bashrc before running}/bin/tools/RunFunctions"
+
+# ---------------------------------------------------------------------------
+# Clean the transient case: removes all generated time levels, mesh and logs.
+# constant/triSurface/building.stl is kept (canonical geometry, regenerable
+# via phi_flow.geometry.make_isolated_building().export_stl(...)).
+# ---------------------------------------------------------------------------
+
+runApplication cleanCase

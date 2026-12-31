@@ -12,7 +12,8 @@
 
 > **Research status (`v0.5.0-prep` — branch `cleanup/v0.5-prep`, not yet tagged/released):**
 > - **CFD status:** **Verified solver behaviour — NOT experimentally validated.** Raw wind-tunnel station CSVs (AIJ Case A / Meng & Hibi 1998, CEDVAL) have not yet been ingested; FAC2 / hit-rate metrics are pending.
-> - **Convergence status:** Under the strict criterion (`max initial residual ≤ 1e-4` **and** monitored probe-drift check **and** `0` trailing bounding messages), **none** of the saved quadrant/GCI runs have probe-drift histories, and all 7 quadrant directions + `gci_medium` + `gci_fine` + `gci_coarse_wl1` remain above `1e-4` on `p` (`CFD_RANS_UNCONVERGED`). See Table 1 below.
+> - **Convergence status:** Convergence plan documented in [`cfd/cases/aij_isolated_building/CONVERGENCE_PLAN.md`](cfd/cases/aij_isolated_building/CONVERGENCE_PLAN.md). `system/fvSolution`, `system/fvSchemes`, `system/blockMeshDict`, `system/snappyHexMeshDict`, and `system/controlDict` updated for `pimpleFoam`/`simpleFoam` convergence (relaxation 0.3–0.6, `nNonOrthogonalCorrectors 2`, tolerance 1e-07, boundary-layer prism layers, force-coefficient + wake-probe monitoring). **CFD has not yet been re-run on WSL2/Linux/HPC** — OpenFOAM is not installed on this workstation. All saved runs remain `CFD_RANS_UNCONVERGED` (Table 1 below).
+> - **Multi-geometry:** OpenFOAM case templates added for `urban_canyon` (2-building street canyon, spacing 2H) and `building_cluster` (4-building interference wakes), each with STL auto-generation from `phi_flow.geometry`. Transient gust case `gust_transient` (pimpleFoam, sinusoidal gust + direction ramp) added.
 > - **Grid sensitivity status:** **Grid independence is NOT claimed.** Under uniform `wake_level=1` Celik et al. (2008) GCI, wake length `L_w` converges **oscillatorily** (`asymptotic ratio = 0.269`), and peak reverse velocity `min U_x` has **`GCI_fine = 33.79%`** (`e_a21 = 9.12%`).
 > - **Uncertainty status:** Conformal-style scales reported here are **calibrated** and **marginal / region-stratified** — **NOT guaranteed under distribution shift** (exchangeability is violated across correlated voxels and repeated calibration draws) and **NOT certified** for aviation safety or operational UAM control.
 > - **Scope note:** Real-city **Abuja CBD** experiments live on a separate experimental branch (`exp/abuja-cbd-v0.5`) and are **excluded** from `main` and the canonical JWEIA manuscript.
@@ -90,7 +91,7 @@ Retained strictly as a secondary comparison (`results/cfd_lodo_v03/report.md` an
 
 ## 4. Reproducing From a Clean Checkout
 ```bash
-# 1. Automated unit, contract, symmetry, export-time, and default-gating tests
+# 1. Automated unit, contract, symmetry, export-time, and default-gating tests (24 tests)
 PYTHONPATH=src python -m pytest -W ignore -v
 
 # 2. Headline 4-orbit symmetry-aware hold-out
@@ -103,8 +104,35 @@ PYTHONPATH=src python experiments/analyze_gci.py
 PYTHONPATH=src python experiments/run_phase1_phase2_phase3.py
 PYTHONPATH=src:. python experiments/run_v04_comparison.py
 
-# 5. Interactive dashboard (stdlib ThreadingHTTPServer, NOT live CFD)
+# 5. Cross-geometry reconstruction benchmarks (isolated / urban canyon / building cluster)
+PYTHONPATH=src python experiments/run_cross_geometry_benchmark.py
+
+# 6. Time-varying / gust reconstruction benchmark
+PYTHONPATH=src python experiments/run_time_varying_benchmark.py
+
+# 7. Fault detection curves (7 fault types × magnitude × 200 seeds)
+PYTHONPATH=src python experiments/run_fault_detection_curves.py
+
+# 8. Validity-flag analysis across regions and fault scenarios
+PYTHONPATH=src python experiments/run_validity_flag_analysis.py
+
+# 9. Interactive dashboard (stdlib ThreadingHTTPServer, NOT live CFD)
 PYTHONPATH=src python -m phi_flow.api --port 8088
+```
+
+### Running CFD cases (requires OpenFOAM on WSL2 / Linux / HPC)
+```bash
+# AIJ isolated building (steady RANS, convergence plan in CONVERGENCE_PLAN.md)
+cd cfd/cases/aij_isolated_building && chmod +x Allrun && ./Allrun
+
+# Urban canyon street canyon (2 buildings, spacing 2H)
+cd cfd/cases/urban_canyon && chmod +x Allrun && ./Allrun
+
+# Building cluster interference (4 buildings, varying heights)
+cd cfd/cases/building_cluster && chmod +x Allrun && ./Allrun
+
+# Transient gust / direction ramp (pimpleFoam, sinusoidal gust)
+cd cfd/cases/gust_transient && chmod +x Allrun && ./Allrun
 ```
 
 ---

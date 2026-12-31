@@ -20,8 +20,39 @@ stopAt          endTime;
 endTime         1000;
 deltaT          1;
 writeControl    timeStep;
-writeInterval   200;
-purgeWrite      2;
+writeInterval   50;
+purgeWrite      4;
+
+functions
+{
+    forces_building
+    {
+        type            functionObjects::forces;
+        libs            ( "libforces.so" );
+        writeControl    timeStep;
+        writeInterval   50;
+        patches         ( building );
+        rho             rhoInf;
+        rhoInf          1.225;
+        CofR            (0 0 10);
+    }
+    probes_wake
+    {
+        type            functionObjects::probes;
+        libs            ( "libsampling.so" );
+        writeControl    timeStep;
+        writeInterval   50;
+        probes
+        (
+            (5 0 10)    // near wake at x/H=0.25
+            (10 0 10)   // near wake at x/H=0.5
+            (20 0 10)   // wake at x/H=1
+            (50 0 10)   // wake at x/H=2.5
+            (100 0 10)  // wake at x/H=5
+        );
+        fields          (U p);
+    }
+}
 writeFormat     ascii;
 writePrecision  6;
 writeCompression off;

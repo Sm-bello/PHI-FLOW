@@ -1,0 +1,51 @@
+{
+  "contract_version": "1.0.0",
+  "frame": {
+    "name": "isolated_building_enu",
+    "frame_type": "ENU",
+    "length_unit": "m",
+    "time_unit": "s",
+    "origin_lat_deg": 45.4781,
+    "origin_lon_deg": 9.2273,
+    "origin_alt_m": 122.0,
+    "altitude_datum": "AGL",
+    "t0_iso": "2026-01-01T00:00:00+00:00"
+  },
+  "provenance": {
+    "case_id": "isolated_building_1_1_2_unsteady_t18s",
+    "source_type": "SYNTHETIC_ANALYTICAL_BASELINE",
+    "solver": "phi_flow.reference.generate_analytical_urban_flow",
+    "solver_version": "0.1.0",
+    "geometry_name": "isolated_building_1_1_2",
+    "boundary_conditions": {
+      "u_ref_mps": 8.0,
+      "z_ref_m": 20.0,
+      "z0_m": 0.5,
+      "wind_dir_deg_toward": 0.0,
+      "wind_dir_deg_toward_at_t": 9.0,
+      "wind_dir_ramp_deg_per_s": 0.5,
+      "gust_amplitude_mps": 2.0,
+      "gust_amplitude_at_t_mps": 2.0,
+      "gust_modulation": "sinusoidal",
+      "gust_period_s": 8.0,
+      "gust_phase_deg": 0.0,
+      "abl_profile": "neutral_log_law"
+    },
+    "mesh_info": {
+      "nx": 28,
+      "ny": 18,
+      "nz": 12,
+      "n_solid": 20,
+      "n_fluid": 6028
+    },
+    "seed": 54,
+    "is_synthetic": true,
+    "notes": "Analytical canonical urban-flow baseline for CPU-first testing and benchmarking. NOT a converged Navier-Stokes CFD solution. Time-varying snapshot (gust modulation / direction ramp)."
+  },
+  "timestamp_s": 18.0,
+  "shape": [
+    28,
+    18,
+    12
+  ]
+}

@@ -1,0 +1,343 @@
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{multirow}
+\usepackage{xcolor}
+
+\journal{Journal of Wind Engineering and Industrial Aerodynamics}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Fault-Aware Sparse Reconstruction of Urban Wind Fields with Regional Uncertainty Calibration}
+
+\author[philab]{Mohammed Bello Sani\corref{cor1}}
+\cortext[cor1]{Corresponding author. Email: \texttt{TODO\_CORRESPONDING\_EMAIL}. ORCID: \texttt{TODO\_ORCID}.}
+\affiliation[philab]{organization={Physics Hybrid Integrity Lab (PHI Lab)},
+            country={Nigeria}}
+
+\begin{abstract}
+Reconstructing three-dimensional urban wind fields from sparse measurements is both an estimation problem and a reliability problem: missing observations, sensor faults, and spatially varying prediction errors in separated building wakes can render point estimates misleading when accompanied by a single global uncertainty measure. This study investigates how region-conditional uncertainty calibration, spatial innovation-screening thresholds, and system-level downgrade rules interact inside a Huber iteratively reweighted least-squares (IRLS) gappy proper orthogonal decomposition (POD) framework applied to OpenFOAM v2406 steady-RANS simulations of an isolated 1:1:2 prism across seven wind directions ($0^\circ$--$90^\circ$). Diagonal mirror symmetry reduces these seven cases to four independent flow orbits; accordingly, a symmetry-aware four-orbit hold-out is adopted as the headline benchmark, with seven-direction leave-one-direction-out (LODO) evaluation reported as secondary context. An orthogonal $2^4 = 16$ factorial ablation isolates the four mechanisms previously confounded between scalar and regional configurations. Regional scaling alone alters reconstructed velocity RMSE by exactly $0.000~\mathrm{m\,s^{-1}}$ and false-alarm rate (FAR) by zero, while improving LODO leeward-wake 95\% coverage by $+3.91$~percentage points (pp) at fixed threshold $\tau_z = 3.2$ ($0.916 \rightarrow 0.955$; Gaussian NLL $0.404 \rightarrow 0.262$) and $+5.86$~pp at calibrated $\tau_z = 12.38$ ($0.840 \rightarrow 0.899$; NLL $0.622 \rightarrow 0.512$). Raising $\tau_z$ from $3.2$ to $12.38$ accounts for the entire RMSE penalty ($1.272 \rightarrow 1.533~\mathrm{m\,s^{-1}}$), the entire FAR reduction ($10.2\% \rightarrow 1.3\%$), and the collapse of stale-sensor detection ($93\% \rightarrow 0\%$). An exploratory, test-side threshold sweep reveals a balanced knee at $\tau_z \in [5,6]$, though runtime gating continues to calibrate $\tau_z$ from the held-out calibration set. Under the strict four-orbit hold-out (only two independent orbits available for POD fitting), plain gappy POD degrades to $2.430~\mathrm{m\,s^{-1}}$ RMSE and $0.255$ coverage, trailing inverse-distance weighting ($2.028~\mathrm{m\,s^{-1}}$) and Gaussian process regression ($2.061~\mathrm{m\,s^{-1}}$), whereas fault-aware regional calibration achieves $0.933$ wake coverage with $5.646~\mathrm{m\,s^{-1}}$ interval width (versus $7.240~\mathrm{m\,s^{-1}}$ scalar). All CFD fields remain labelled \texttt{CFD\_RANS\_UNCONVERGED} under a strict residual-plus-probe-drift criterion, uniform-refinement grid sensitivity exhibits oscillatory wake length and $33.79\%$ fine-grid GCI on peak reverse velocity, and wind-tunnel validation is not yet performed; reported uncertainty bounds are empirical and calibrated, not distribution-free guarantees or certified aviation outputs.
+\end{abstract}
+
+\begin{graphicalabstract}
+\includegraphics[width=\textwidth]{figures/graphical_abstract.png}
+\end{graphicalabstract}
+
+\begin{highlights}
+\item Decouples scaling, $\chi_3$ gating, and downgrade rules via a $2^4$ ablation.
+\item Regional scaling lifts wake coverage $+3.9$--$5.9$~pp with zero RMSE penalty.
+\item Higher $\tau_z$ drives all RMSE, false-alarm, and stale-sensor detection losses.
+\item Mirror-symmetry check cuts 7 wind directions to 4 independent hold-out orbits.
+\item Solver, GCI ($33.8\%$ on $\min U_x$), and exchangeability limits stated openly.
+\end{highlights}
+
+\begin{keyword}
+Urban wind engineering \sep Gappy POD \sep Sparse sensing \sep Uncertainty quantification \sep Sensor fault detection \sep Computational fluid dynamics
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}
+\label{sec:intro}
+
+Local wind environments around buildings exhibit sharp spatial heterogeneity, including windward stagnation, corner acceleration, roof-edge separation, and leeward recirculation cavities~\cite{Tominaga2008,Meng1998}. Direct instrumentation of an entire three-dimensional urban volume is impractical, motivating sparse reconstruction methods that combine limited point measurements with physics-based flow representations. Recent wind-engineering studies have fused Doppler LiDAR, CFD, and wind-tunnel data for full-scale urban wind reconstruction~\cite{Yan2026}, linked surrounding velocity fields to building loads via extended spectral proper orthogonal decomposition (POD)~\cite{Zhang2023}, and accelerated variational assimilation using reduced-order POD subspaces~\cite{Xin2026}. In low-altitude aviation and urban air mobility (UAM) contexts, where microscale turbulence directly affects operational planning~\cite{Nithya2025}, Ebert et al.~\cite{Ebert2023} combined OpenFOAM Reynolds-averaged Navier--Stokes (RANS) databases with gappy POD~\cite{Everson1995,Willcox2006} to estimate urban wind fields from sparse velocity probes.
+
+A central engineering gap remains: \emph{sparse urban wind-field reconstruction is not solely an estimation problem; it is also a reliability problem.} Under measurement noise, dropouts, calibration drifts, stuck-at-zero readings, or stale adjacent-regime values, a reconstruction system must indicate \emph{where} its predictions are trustworthy, \emph{where} uncertainty is elevated, and \emph{when} sensor discrepancies warrant caution. Two specific pitfalls undermine conventional pipelines:
+\begin{enumerate}
+  \item \textbf{Single global uncertainty scaling:} Scalar residual-based error multipliers average across smooth freestream regions and separated wakes, concealing persistent wake under-coverage while remaining overly conservative in the freestream.
+  \item \textbf{Confounded fault-screening and calibration policies:} Adjusting uncertainty calibration, innovation-gating thresholds, and system-level downgrade counts simultaneously makes it impossible to attribute coverage gains, false-alarm reductions, or accuracy regressions to their true causal source.
+\end{enumerate}
+
+Rather than proposing an aviation-certified product or framing this study as a software paper, this work presents a controlled computational wind-engineering investigation built around a single research question:
+\begin{quote}
+\emph{How do region-conditional uncertainty calibration, spatial innovation-screening thresholds, and system-level downgrade rules interact to govern the accuracy, regional reliability, false-alarm rate, and fault-detection sensitivity of sparse urban wind-field reconstruction across unseen wind directions?}
+\end{quote}
+
+Using \textsc{PHI-FLOW} (\texttt{v0.5.0-prep}) solely as the reproducible research vehicle, the contributions of this article are:
+\begin{enumerate}
+  \item A \textbf{symmetry-aware four-orbit hold-out evaluation} demonstrating numerically that a symmetric square-domain $1{:}1{:}2$ prism across seven directions ($0^\circ$--$90^\circ$) contains only four independent flow orbits, preventing mirror-twin leakage that flatters naive leave-one-direction-out (LODO) POD accuracy.
+  \item An \textbf{orthogonal $2^4 = 16$ factorial ablation} strictly separating regional versus scalar uncertainty calibration (Factor~A), fixed versus calibrated $\chi_3$ innovation threshold (Factor~B), flagged-sensor downgrade count (Factor~C), and inflation-based abstention (Factor~D).
+  \item A \textbf{diagnostic characterization of reliability limits}, quantifying predicted-speed versus true-speed region misclassification, boundary-angle extrapolation deficits, the mechanical blindness of spatial gating to stale adjacent-angle readings (contrasted with a diagnostic temporal zero-variance guard), and an exploratory $\tau_z$ trade-off curve.
+  \item A \textbf{transparent verification audit} documenting exact final solver residuals across all 12 OpenFOAM cases, uniform-refinement Celik et al.~\cite{Celik2008} grid-convergence metrics (explicitly disclosing non-converged peak reverse velocity), and explicit statistical caveats on empirical conformal-style calibration~\cite{Vovk2005,Lei2018,Barber2023,Gibbs2025,Angelopoulos2023}.
+\end{enumerate}
+
+This study explicitly does \emph{not} claim experimental wind-tunnel validation, definitive grid independence, distribution-free conformal guarantees under shift, cross-geometry generalization, or operational UAM readiness.
+
+\section{Physical Reference Environment and CFD Verification}
+\label{sec:cfd}
+
+\subsection{Geometry, Atmospheric Boundary Layer, and Solver Configuration}
+The canonical test geometry follows the Architectural Institute of Japan (AIJ) isolated $1{:}1{:}2$ high-rise prism proportions~\cite{Meng1998,Tominaga2008}, scaled to full-scale building dimensions $W = 10~\mathrm{m}$, $D = 10~\mathrm{m}$, and $H = 20~\mathrm{m}$ inside a symmetric square domain $[-100,100]^2 \times [0,100]~\mathrm{m}$ ($5H$ horizontal clearance on all sides; Fig.~\ref{fig:domain}a). Steady incompressible RANS equations are solved in OpenFOAM v2406 using \texttt{simpleFoam} with the realizable $k$--$\varepsilon$ closure~\cite{Shih1995} and \texttt{libatmosphericModels.so}. Dynamic per-face inlet/outlet boundary conditions rotate the inflow vector across $\theta \in \{0^\circ, 15^\circ, 30^\circ, 45^\circ, 60^\circ, 75^\circ, 90^\circ\}$ on a shared mesh ($52{,}744$ cells; \texttt{checkMesh} OK, maximum non-orthogonality $34.32^\circ$, maximum skewness $2.03$) to prevent blocking symmetry walls at oblique wind angles.
+
+Neutral atmospheric boundary-layer inflow profiles follow Richards and Hoxey~\cite{Richards1993} with reference velocity $U_{\mathrm{ref}} = 8.0~\mathrm{m\,s^{-1}}$ at $Z_{\mathrm{ref}} = 20~\mathrm{m}$, aerodynamic roughness length $z_0 = 0.05~\mathrm{m}$, and zero displacement height ($d = 0~\mathrm{m}$). Rough-wall ground parameters use $C_s = 1.0$ and $K_s = 0.49~\mathrm{m}$, satisfying the Blocken et al.~\cite{Blocken2007} consistency condition $K_s \le z_p$ relative to the first cell-center height ($z_p \approx 0.96$--$1.92~\mathrm{m}$). Two-stage discretization runs 100 first-order \texttt{bounded Gauss upwind} warm-up iterations followed by second-order \texttt{bounded Gauss linearUpwind grad(U)} to iteration 450--550. Sampled three-dimensional velocity, pressure, and turbulence fields are exported onto a regular East--North--Up (ENU) grid $(23 \times 23 \times 12) = 6{,}348$ nodes over $[-44,44]^2 \times [1,45]~\mathrm{m}$ ($6{,}303$ fluid nodes; $45$ solid-masked nodes).
+
+Wall $y^+$ on the medium mesh lies in the very high-$y^+$ rough wall-function regime (ground mean $46{,}679$--$47{,}008$; building mean $25{,}863$--$28{,}960$), not a wall-resolved boundary layer ($y^+ \sim 1$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_domain_sensors.pdf}
+\caption{(a) Symmetric square computational domain $[-100,100]^2~\mathrm{m}$ around the isolated $1{:}1{:}2$ prism ($10\times10\times20~\mathrm{m}$), showing the ENU sampling grid and four independent wind-direction orbits separated by the diagonal mirror axis $y=x$ (solid arrows: canonical representatives $0^\circ$--$45^\circ$; dashed arrows: mirror twins $60^\circ$--$90^\circ$). (b) Rooftop-perimeter virtual sensor layout ($N=16$), colored by sensor elevation $z$.}
+\label{fig:domain}
+\end{figure}
+
+\subsection{Exact Residual Audit and Convergence Labels}
+Every archived CFD run was audited against a strict dual convergence criterion requiring all initial equation residuals $\le 10^{-4}$, zero \texttt{bounding} messages in the final 200 log lines, \emph{and} a saved probe-drift history confirming steady monitored flow quantities. Because no archived run stores a probe-drift history, and because pressure residuals remain above $10^{-4}$ for all quadrant and uniform-GCI runs, all cases are labelled \texttt{CFD\_RANS\_UNCONVERGED} in Table~\ref{tab:residuals}. Notably, zero trailing \texttt{bounding} messages occur across all seven quadrant directions and all three uniform-refinement GCI meshes (unlike the earlier \texttt{v0.2.0} $k$--$\omega$~SST case, which recorded two trailing bounding messages).
+
+\begin{table}[t]
+\centering
+\caption{Exact final initial residuals, global continuity error, trailing bounding count (final 200 lines), and strict convergence label across all archived OpenFOAM v2406 runs. Note that \texttt{quadrant/dir\_0} ended at iteration $550$ (correcting an earlier \texttt{v0.3.0} note citing $430$).}
+\label{tab:residuals}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrrrl}
+\toprule
+Case & $T_{\mathrm{end}}$ & $U_x$ & $U_y$ & $U_z$ & $p$ & $k$ & $\varepsilon/\omega$ & Cont. (glob.) & Bnd & Status \\
+\midrule
+\texttt{quadrant/dir\_0} & 550 & $1.70\text{e-}5$ & $4.04\text{e-}4$ & $2.48\text{e-}4$ & $1.54\text{e-}3$ & $9.07\text{e-}5$ & $1.79\text{e-}5$ & $1.29\text{e-}9$ & 0 & Unconv. \\
+\texttt{quadrant/dir\_15} & 450 & $4.69\text{e-}4$ & $1.46\text{e-}3$ & $7.67\text{e-}3$ & $2.98\text{e-}2$ & $1.97\text{e-}3$ & $4.31\text{e-}4$ & $5.29\text{e-}9$ & 0 & Unconv. \\
+\texttt{quadrant/dir\_30} & 450 & $5.78\text{e-}4$ & $8.49\text{e-}4$ & $7.99\text{e-}3$ & $3.00\text{e-}2$ & $2.13\text{e-}3$ & $5.55\text{e-}4$ & $1.60\text{e-}8$ & 0 & Unconv. \\
+\texttt{quadrant/dir\_45} & 450 & $5.31\text{e-}4$ & $5.17\text{e-}4$ & $6.12\text{e-}3$ & $2.43\text{e-}2$ & $1.62\text{e-}3$ & $4.57\text{e-}4$ & $-8.11\text{e-}8$ & 0 & Unconv. \\
+\texttt{quadrant/dir\_60} & 450 & $8.42\text{e-}4$ & $5.73\text{e-}4$ & $7.93\text{e-}3$ & $2.98\text{e-}2$ & $2.11\text{e-}3$ & $5.50\text{e-}4$ & $5.07\text{e-}8$ & 0 & Unconv. \\
+\texttt{quadrant/dir\_75} & 450 & $1.43\text{e-}3$ & $4.61\text{e-}4$ & $7.48\text{e-}3$ & $3.01\text{e-}2$ & $1.97\text{e-}3$ & $4.32\text{e-}4$ & $3.73\text{e-}8$ & 0 & Unconv. \\
+\texttt{quadrant/dir\_90} & 450 & $2.94\text{e-}4$ & $1.26\text{e-}5$ & $1.79\text{e-}4$ & $1.35\text{e-}3$ & $6.08\text{e-}5$ & $1.19\text{e-}5$ & $8.24\text{e-}10$ & 0 & Unconv. \\
+\texttt{gci\_coarse (wl=0)} & 208 & $2.94\text{e-}6$ & $8.21\text{e-}5$ & $4.48\text{e-}5$ & $9.25\text{e-}5$ & $2.03\text{e-}5$ & $1.64\text{e-}6$ & $1.83\text{e-}9$ & 0 & Unconv.$^*$ \\
+\texttt{gci\_coarse\_wl1} & 550 & $1.45\text{e-}5$ & $3.01\text{e-}4$ & $1.59\text{e-}4$ & $1.31\text{e-}3$ & $4.86\text{e-}5$ & $9.02\text{e-}6$ & $-1.28\text{e-}9$ & 0 & Unconv. \\
+\texttt{gci\_medium (wl=1)} & 550 & $1.70\text{e-}5$ & $4.04\text{e-}4$ & $2.48\text{e-}4$ & $1.54\text{e-}3$ & $9.07\text{e-}5$ & $1.79\text{e-}5$ & $1.29\text{e-}9$ & 0 & Unconv. \\
+\texttt{gci\_fine (wl=1)} & 550 & $2.96\text{e-}5$ & $8.12\text{e-}4$ & $4.77\text{e-}4$ & $2.27\text{e-}3$ & $1.60\text{e-}4$ & $3.87\text{e-}5$ & $1.52\text{e-}9$ & 0 & Unconv. \\
+\texttt{isolated\_v02} (SST) & 306 & $7.50\text{e-}7$ & $1.45\text{e-}5$ & $5.61\text{e-}5$ & $3.87\text{e-}5$ & $9.15\text{e-}5$ & $1.08\text{e-}6$ & $3.21\text{e-}10$ & 2 & Unconv. \\
+\bottomrule
+\multicolumn{11}{l}{\footnotesize $^*$All initial residuals $\le 10^{-4}$ with zero trailing bounding messages, but lacks a saved probe-drift history.}
+\end{tabular}}
+\end{table}
+
+\subsection{Grid Sensitivity: Original Versus Uniform \texttt{wake\_level=1} GCI}
+In the original \texttt{v0.4.0} three-mesh study, the coarse grid ($13{,}152$ cells) omitted the \texttt{wake\_level=1} refinement box present in the medium ($52{,}744$) and fine ($96{,}672$) grids, creating a non-uniform refinement ratio ($r_{21}=1.224$, $r_{32}=1.589$) and a large wake-length discrepancy ($L_w = 17.350~\mathrm{m}$ versus $27.674$ and $27.595~\mathrm{m}$). An additional coarse mesh matching \texttt{wake\_level=1} ($26{,}676$ cells; \texttt{checkMesh} OK) was therefore executed at $\theta = 0^\circ$ alongside the original archive, and exact Celik et al.~\cite{Celik2008} fixed-point grid-convergence indices (without assuming $p = 2$) were computed:
+\begin{equation}
+  p = \frac{1}{\ln(r_{21})} \left|\ln\!\left|\frac{\varepsilon_{32}}{\varepsilon_{21}}\right| + \ln\!\left(\frac{r_{21}^p - s}{r_{32}^p - s}\right)\right|, \qquad
+  \mathrm{GCI}_{\mathrm{fine}} = \frac{1.25\,e_{a}^{21}}{r_{21}^p - 1},
+  \label{eq:gci}
+\end{equation}
+where $s = \mathrm{sgn}(\varepsilon_{32}/\varepsilon_{21})$, $\varepsilon_{21} = \phi_2 - \phi_1$, and $e_{a}^{21} = |\phi_1 - \phi_2|/|\phi_1|$. Table~\ref{tab:gci} and Fig.~\ref{fig:gci} summarize both sequences. Matching \texttt{wake\_level=1} reduces coarse-to-medium centerline RMS difference from $0.9783$ to $0.2404~\mathrm{m\,s^{-1}}$ (medium-to-fine RMS $= 0.0734~\mathrm{m\,s^{-1}}$). However, \textbf{grid independence is not claimed}: wake length $L_w$ converges oscillatorily (asymptotic range ratio $0.269 \neq 1.0$; observed $p$ capped at $10.0$), and the local peak reverse-flow velocity $\min U_x$ exhibits monotonic convergence ($p = 1.439$) yet carries $e_{a}^{21} = 9.12\%$ and $\mathrm{GCI}_{\mathrm{fine}} = 33.79\%$.
+
+\begin{table}[t]
+\centering
+\caption{Original (\texttt{wl=0} coarse) and uniform \texttt{wake\_level=1} three-mesh grid sensitivity at $\theta = 0^\circ$, $y=0$, $z=10~\mathrm{m}$ (\texttt{CFD\_RANS\_UNCONVERGED}). No assumed $p=2$; grid independence is not claimed.}
+\label{tab:gci}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrl}
+\toprule
+Sequence / Metric & Cells ($N_3/N_2/N_1$) & $r_{32}/r_{21}$ & $\phi_3 / \phi_2 / \phi_1$ & $e_{a}^{21}$ (\%) & $p_{\mathrm{obs}}$ & $\mathrm{GCI}_{\mathrm{fine}}$ (\%) & Behaviour (Asymp. Ratio) \\
+\midrule
+Orig. $L_w$ (m) & 13,152 / 52,744 / 96,672 & 1.589 / 1.224 & 17.35 / 27.67 / 27.59 & 0.286 & $10.0^\dagger$ & 0.055 & Oscillatory (0.898) \\
+Unif. $L_w$ (m) & 26,676 / 52,744 / 96,672 & 1.255 / 1.224 & 24.70 / 27.67 / 27.59 & 0.288 & $10.0^\dagger$ & 0.055 & Oscillatory (0.269) \\
+Unif. $\min U_x$ (m/s) & 26,676 / 52,744 / 96,672 & 1.255 / 1.224 & $-1.28$ / $-1.40$ / $-1.54$ & 9.119 & 1.439 & \textbf{33.789} & Monotonic (1.625) \\
+\bottomrule
+\multicolumn{8}{l}{\footnotesize $^\dagger$Fixed-point iteration hit upper cap $p = 10.0$; oscillatory $\mathrm{GCI}_{\mathrm{fine}}$ must not be interpreted as asymptotic independence.}
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig6_gci_uniform.pdf}
+\caption{Centerline streamwise velocity $U_x$ ($\theta = 0^\circ$, $y=0$, $z=10~\mathrm{m}$) comparing the original coarse mesh (\texttt{wl=0}) against the uniform \texttt{wake\_level=1} sequence (\texttt{CFD\_RANS\_UNCONVERGED}).}
+\label{fig:gci}
+\end{figure}
+
+\section{Methodology}
+\label{sec:method}
+
+Figure~\ref{fig:method} illustrates the five-stage sparse-reconstruction and reliability pipeline together with the four orthogonal factors varied in the $2^4$ ablation.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_methodology.pdf}
+\caption{End-to-end methodological pipeline and the four orthogonal binary factors evaluated in the controlled $2^4 = 16$ factorial ablation.}
+\label{fig:method}
+\end{figure}
+
+\subsection{Symmetry Verification and Independent Orbit Hold-Out}
+For a square-planform prism inside a symmetric square domain, diagonal mirror reflection $(x,y) \mapsto (y,x)$ and $(u,v,w) \mapsto (v,u,w)$ maps wind direction $\theta \mapsto 90^\circ - \theta$. Direct numerical comparison over all $6{,}348$ ENU grid nodes yields vector RMSE values of $0.0150~\mathrm{m\,s^{-1}}$ ($0.164\%$ of $U_{\mathrm{ref}}$) for $0^\circ \leftrightarrow 90^\circ$, $0.0265~\mathrm{m\,s^{-1}}$ ($0.288\%$) for $15^\circ \leftrightarrow 75^\circ$, and $0.0130~\mathrm{m\,s^{-1}}$ ($0.141\%$) for $30^\circ \leftrightarrow 60^\circ$. Hence only \textbf{four independent flow orbits} exist: $\{0^\circ,90^\circ\}$, $\{15^\circ,75^\circ\}$, $\{30^\circ,60^\circ\}$, and $\{45^\circ\}$.
+
+In naive seven-direction LODO, holding out $0^\circ$ leaves its mirror twin $90^\circ$ inside the POD snapshot matrix. Our \emph{headline four-orbit hold-out} excludes the entire held-out orbit from both the POD fit set ($n_{\mathrm{fit}} = 2$ canonical orbit representatives, rank $r = 2$) and the calibration set ($n_{\mathrm{cal}} = 1$ orbit representative), enforcing hard \texttt{case\_id} and velocity-array leakage assertions before every fold. The legacy seven-direction LODO ($n_{\mathrm{fit}} = 5$, $r = 4$) is retained solely as a secondary benchmark and for the $2^4$ mechanism-isolation ablation.
+
+\subsection{Virtual Sensing and Fault Injection}
+Each observation network comprises $N = 16$ three-component velocity probes snapped to distinct fluid ENU nodes using either a practical \texttt{rooftop\_perimeter} layout (deterministic hold-out evaluations; Fig.~\ref{fig:domain}b) or uniform \texttt{random} fluid sampling (200-seed Monte Carlo trials; QR-pivoting placement~\cite{Manohar2018} is implemented in the codebase as an optional reference strategy), perturbed by zero-mean Gaussian noise ($\sigma_{\mathrm{obs}} = 0.25~\mathrm{m\,s^{-1}}$ per component). Seven fault modes are injected into two random sensors per trial: (i)~\texttt{dropout} (\texttt{NaN}), (ii)~\texttt{stuck\_zero} ($[0,0,0]$), (iii)~\texttt{stuck\_last} (either stale readings drawn from the calibration angle $\theta_{\mathrm{cal}} = 60^\circ$ or perturbed by $4~\mathrm{m\,s^{-1}}$), (iv)~\texttt{spike} (random-direction impulse), (v)~\texttt{drift} (ramped directional offset), (vi)~\texttt{bias} (streamwise constant offset), and (vii)~\texttt{misplaced} (reading sampled from an incorrect fluid location).
+
+\subsection{Huber-IRLS Gappy POD and $\chi_3$ Innovation Screening}
+Let $\mathbf{u} \in \mathbb{R}^{3n_f}$ stack the $(u,v,w)$ components over all $n_f = 6{,}303$ fluid nodes. Snapshot singular value decomposition on the fit set yields mean $\bar{\mathbf{u}}$, orthonormal modes $\boldsymbol{\Phi} \in \mathbb{R}^{3n_f \times r}$, singular values $s_1,\dots,s_r$, and per-node truncation residual variance $\boldsymbol{\sigma}_{\mathrm{trunc}}^2$. Given active sensor rows $\mathcal{S}$ with residual vector $\mathbf{y}_s - \bar{\mathbf{u}}_s$ and sub-matrix $\boldsymbol{\Phi}_s$, an initial modal estimate $\hat{\mathbf{a}}$ is computed via 10 iterations of Huber-IRLS~\cite{Huber1964} ($\delta = 1.5$) with Bayesian ridge regularization $\boldsymbol{\Lambda} = \mathrm{diag}(\lambda \sigma_{\mathrm{obs}}^2 / \tilde{s}_k^2)$ ($\lambda = 0.15$):
+\begin{equation}
+  \left(\boldsymbol{\Phi}_s^\top \mathbf{W} \boldsymbol{\Phi}_s + \boldsymbol{\Lambda}\right)\hat{\mathbf{a}}
+  = \boldsymbol{\Phi}_s^\top \mathbf{W}\left(\mathbf{y}_s - \bar{\mathbf{u}}_s\right),
+  \label{eq:irls}
+\end{equation}
+where sensor weights follow the Huber rule on standardized residuals $\mathbf{r}_i / \boldsymbol{\sigma}_{\mathrm{exp},i}$, with $\sigma_{\mathrm{exp},i,c} = (\sigma_{\mathrm{obs}}^2 + \sigma_{\mathrm{trunc},i,c}^2)^{1/2}$. Each active sensor is then scored via its $\chi_3$ Euclidean innovation norm:
+\begin{equation}
+  z_i = \sqrt{\sum_{c \in \{u,v,w\}} \left(\frac{r_{i,c}}{\sigma_{\mathrm{exp},i,c}}\right)^2},
+  \label{eq:zinnov}
+\end{equation}
+and flagged if $z_i > \tau_z$. Under unbiased Gaussian residuals, $z_i$ follows a $\chi_3$ distribution with theoretical median $\sqrt{\chi^2_{3,0.5}} \approx 1.538$ and 99th percentile $3.368$. An optional diagnostic temporal zero-variance guard flags frozen samples satisfying $\|\mathbf{u}_{i,t} - \mathbf{u}_{i,t-1}\|_2 < \epsilon_{\mathrm{stuck}}$ ($\epsilon_{\mathrm{stuck}} = 10^{-6}~\mathrm{m\,s^{-1}}$, set from sensor/floating-point precision, not test data); this guard applies strictly to consecutive-timestep streams.
+
+Retaining unflagged sensors $\mathcal{C} \subseteq \mathcal{S}$ (enforcing $n_{\min} = \min(|\mathcal{S}|, \max(3, \min(r, |\mathcal{S}|)))$), the final Bayesian ridge refit produces $\hat{\mathbf{u}} = \bar{\mathbf{u}} + \boldsymbol{\Phi}\hat{\mathbf{a}}_{\mathcal{C}}$ and base component-wise predictive variance $v_{0,j} = [\boldsymbol{\Phi}\,\boldsymbol{\Sigma}_a\,\boldsymbol{\Phi}^\top]_{jj} + \sigma_{\mathrm{trunc},j}^2$, where $\boldsymbol{\Sigma}_a = \sigma_{\mathrm{obs}}^2 (\boldsymbol{\Phi}_{\mathcal{C}}^\top \boldsymbol{\Phi}_{\mathcal{C}} + \boldsymbol{\Lambda})^{-1}$.
+
+\subsection{Region-Conditional Uncertainty Calibration and Validity Logic}
+On held-out calibration draws $(\mathbf{u}^{\mathrm{cal}}, \mathbf{y}^{\mathrm{cal}})$ collected with screening disabled ($\tau_z = 10^6$), nonconformity ratios $q_{j,c} = |\hat{u}_{j,c} - u_{j,c}^{\mathrm{cal}}| / (z_{0.95} v_{0,j,c}^{1/2})$ ($z_{0.95} = 1.96$) are computed across fluid voxels. Scalar mode stores one empirical quantile $s_{\mathrm{cal}}$ at level $\min(1, \lceil (n+1)(1-\alpha)\rceil / n)$; regional mode partitions calibration voxels into three speed regimes—wake ($\le q_{25}$), mid-shear ($q_{25}$--$q_{75}$), and freestream ($\ge q_{75}$)—using \emph{predicted} speed $\hat{U}$ (requiring zero test-truth access), storing $\{s_{\mathrm{wake}}, s_{\mathrm{shear}}, s_{\mathrm{free}}\}$. The calibration-set threshold sets $\tau_z^{\mathrm{cal}} = \mathrm{clip}(1.10\,q_{0.99}(z^{\mathrm{cal}}), 3.2, 14.0)$.
+
+At inference, the final standard deviation is $\sigma_{j,c} = m_{\mathrm{ext}}\, s(\hat{U}_j)\, v_{0,j,c}^{1/2}$, where $m_{\mathrm{ext}} = \max(1, \mathrm{median}(z_{\mathcal{C}})/1.538, 1 + 0.65 n_{\mathrm{flag}}/|\mathcal{S}|)$. \textbf{Statistical caveat:} because calibration pools spatially correlated voxels and $n_{\mathrm{cal\_draws}} = 10$ repeated noisy draws from a single held-out CFD direction ($n_{\mathrm{cal\_dir}} = 1$), finite-sample exchangeability~\cite{Vovk2005,Lei2018} is violated; in light of non-exchangeable and conditional conformal theory~\cite{Barber2023,Gibbs2025,Angelopoulos2023}, all intervals are termed \emph{empirical calibrated bounds}, never distribution-free guarantees.
+
+System validity flags (\texttt{VALID}, \texttt{DEGRADED}, \texttt{ABSTAIN}) combine geometric coverage thresholds with fault overrides: \texttt{DEGRADED} if $n_{\mathrm{flag}} \ge m_{\mathrm{flag}}$ or fault fraction $>0.2$; \texttt{ABSTAIN} if fault fraction $\ge 0.5$ (and, only when legacy Factor~D is explicitly enabled, if $m_{\mathrm{ext}} s \ge 2.2$). In \texttt{v0.5.0-prep}, Factor~D is disabled by default (\texttt{abstain\_on\_mult=False}).
+
+\subsection{Evaluation Metrics and $2^4$ Factorial Design}
+All metrics are evaluated strictly on withheld fluid nodes (excluding active sensor locations): vector RMSE, region-wise RMSE and empirical 95\% component-wise coverage (\texttt{wake\_q25}, \texttt{mid\_shear}, \texttt{free\_q75}), marginal PICP@95, MPIW@95, Gaussian NLL, sensor-level FAR, fault-free system downgrade rate, per-fault TPR, and wall-clock latency.
+
+To resolve the four-way confound between \texttt{v0.3.0} and \texttt{v0.4.0}, a complete orthogonal $2^4 = 16$ factorial ablation holds $n_{\mathrm{cal\_draws}} = 10$ constant and independently toggles: \textbf{A} (\texttt{scalar} vs. \texttt{regional}), \textbf{B} ($\tau_z = 3.20$ vs. $\tau_z^{\mathrm{cal}}$), \textbf{C} ($m_{\mathrm{flag}} = 1$ vs. $2$), and \textbf{D} (legacy \texttt{ABSTAIN} trigger ON vs. OFF). Baseline comparisons include inverse-distance weighting (IDW), thin-plate-spline radial basis functions (RBF), and Gaussian process regression (GP).
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Headline Benchmark: Four-Orbit Symmetry-Aware Hold-Out}
+Table~\ref{tab:orbit} reports orbit-averaged metrics across the four independent flow orbits (zero mirror-twin leakage; Fig.~\ref{fig:slice} illustrates the held-out $45^\circ$ orbit slice at $z=9.0~\mathrm{m}$). Removing mirror twins exposes a critical limitation masked by naive LODO: with only two independent orbits available for POD fitting, plain \texttt{gappy\_pod} deteriorates to $2.430~\mathrm{m\,s^{-1}}$ RMSE (worse than IDW at $2.028$ and GP at $2.061~\mathrm{m\,s^{-1}}$) and collapses to $0.255$ marginal coverage (NLL $= 694.158$). Introducing fault-aware Huber-IRLS and regional scaling keeps RMSE unchanged between scalar and regional variants at fixed $\tau_z = 3.2$ ($2.311~\mathrm{m\,s^{-1}}$), while lifting wake coverage from $0.908$ to $0.925$ and shrinking MPIW from $7.240$ to $6.107~\mathrm{m\,s^{-1}}$. Enabling calibration-derived $\tau_z^{\mathrm{cal}}$ yields $2.307~\mathrm{m\,s^{-1}}$ RMSE, $0.933$ wake coverage, and $5.646~\mathrm{m\,s^{-1}}$ MPIW (with $2/7$ \texttt{ABSTAIN} flags arising solely from the fault-fraction $\ge 0.5$ rule).
+
+\begin{table}[t]
+\centering
+\caption{Headline four-orbit symmetry-aware hold-out results (\texttt{CFD\_RANS\_UNCONVERGED}; $n_{\mathrm{fit}}=2$ orbits, $n_{\mathrm{cal}}=1$, $n_{\mathrm{test}}=1$, $N=16$ \texttt{rooftop\_perimeter} probes, $\sigma=0.25~\mathrm{m\,s^{-1}}$).}
+\label{tab:orbit}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Method & RMSE [min, max] & Wake RMSE & PICP@95 & Wake Cov & Shear Cov & Free Cov & MPIW & NLL & \texttt{ABSTAIN} \\
+\midrule
+\texttt{idw} & 2.028 [1.863, 2.244] & 2.916 & 0.865 & 0.715 & 0.924 & 0.898 & 3.102 & 1.780 & 0/7 \\
+\texttt{rbf} & 3.243 [2.092, 3.989] & 3.886 & 0.668 & 0.570 & 0.688 & 0.724 & 2.259 & 3.514 & 0/7 \\
+\texttt{gp} & 2.061 [1.911, 2.252] & 3.075 & 0.973 & 0.905 & 0.994 & 0.999 & 5.030 & 1.275 & 0/7 \\
+\texttt{gappy\_pod} & 2.430 [1.310, 3.459] & 2.689 & 0.255 & 0.260 & 0.258 & 0.244 & 0.173 & 694.158 & 0/7 \\
+\texttt{fa\_pod\_scalar\_fix32} & 2.311 [1.250, 3.459] & 2.968 & 0.959 & 0.908 & 0.979 & 0.971 & 7.240 & 1.591 & 6/7 \\
+\texttt{fa\_pod\_reg\_fix32} & 2.311 [1.250, 3.459] & 2.968 & 0.959 & \textbf{0.925} & 0.967 & 0.975 & 6.107 & 1.477 & 6/7 \\
+\texttt{fa\_pod\_reg\_cal} & 2.307 [1.262, 3.402] & 2.895 & 0.962 & \textbf{0.933} & 0.970 & 0.974 & \textbf{5.646} & 1.518 & 2/7 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_reconstruction_slice.pdf}
+\caption{Horizontal slice ($z = 9.0~\mathrm{m}$) for the held-out $45^\circ$ orbit trained on $\{0^\circ, 15^\circ\}$ and calibrated on $30^\circ$ (\texttt{CFD\_RANS\_UNCONVERGED}). Panels (a)--(b) share one velocity color scale; (c)--(d) share one error/uncertainty scale. Dashed white contour: $u_x = 0$; green markers: $N=16$ probes.}
+\label{fig:slice}
+\end{figure}
+
+\subsection{Orthogonal $2^4 = 16$ Factorial Ablation (Secondary 7-Direction LODO + MC-200)}
+Table~\ref{tab:factorial} reports the complete $2^4$ ablation, eliminating every confound between earlier \texttt{v0.3.0} and \texttt{v0.4.0} evaluations:
+\begin{itemize}
+  \item \textbf{Factor A (regional vs. scalar, holding B, C, D fixed):} Changes velocity RMSE, wake RMSE, sensor FAR, and system downgrade rate by \emph{exactly zero}. Improves LODO wake coverage by $+3.91$~pp at $\tau_z=3.2$ ($0.9159 \rightarrow 0.9550$; NLL $0.4039 \rightarrow 0.2618$) and $+5.86$~pp at $\tau_z=12.38$ ($0.8404 \rightarrow 0.8990$; NLL $0.6216 \rightarrow 0.5120$) at nearly identical MPIW ($1.8157$ vs. $1.8257~\mathrm{m\,s^{-1}}$). MC-200 wake coverage improves by $+2.98$~pp ($\tau_z=3.2$) and $+5.10$~pp ($\tau_z=12.38$).
+  \item \textbf{Factor B ($\tau_z = 3.20 \rightarrow 12.38$, holding A, C, D fixed):} Accounts for \emph{100\%} of the LODO RMSE degradation ($1.2720 \rightarrow 1.5334~\mathrm{m\,s^{-1}}$; wake RMSE $2.1297 \rightarrow 2.5310$), \emph{100\%} of the MC RMSE increase ($0.9545 \rightarrow 1.0174$), \emph{100\%} of the sensor FAR drop ($10.16\% \rightarrow 1.25\%$), and lowers wake coverage by $-5.60$~pp under regional scaling because discrepant out-of-angle sensors remain in the refit.
+  \item \textbf{Factor C ($m_{\mathrm{flag}} = 1 \rightarrow 2$, when D = OFF):} Reduces fault-free MC system downgrade rates from $76.0\% \rightarrow 49.5\%$ ($\tau_z=3.2$) and $19.0\% \rightarrow 1.0\%$ ($\tau_z=12.38$), with zero effect on RMSE, coverage, or sensor FAR.
+  \item \textbf{Factor D (legacy \texttt{adaptive\_mult} $\ge 2.2$ \texttt{ABSTAIN} trigger ON vs. OFF):} Produces \textbf{100.0\% false \texttt{ABSTAIN}} across all fault-free MC runs whenever enabled, because calibrated conformal multipliers ($\sim 4.3$ scalar, $\sim 5.0$ mean regional) always exceed $2.2$ under out-of-angle CFD mismatch. Disabling Factor~D by default eliminates this defect.
+\end{itemize}
+
+A controlled calibration-draw check at $\theta_{\mathrm{cal}}=60^\circ$ confirmed that $n_{\mathrm{cal\_draws}}=1$ versus $10$ produces nearly identical regional wake coverage ($0.9395$ vs. $0.9410$; FAR $1.78\%$ vs. $1.25\%$).
+
+\begin{table}[t]
+\centering
+\caption{Complete orthogonal $2^4 = 16$ factorial ablation on secondary 7-direction LODO and 200-seed fault-free MC ($\theta_{\mathrm{test}}=45^\circ$, $\theta_{\mathrm{cal}}=60^\circ$, $n_{\mathrm{cal\_draws}}=10$).}
+\label{tab:factorial}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrlrrrrrrrrr}
+\toprule
+ID & A (scale) & B ($\tau_z$) & C & D & LODO RMSE & Wake Cov & Free Cov & MPIW & NLL & MC RMSE & MC Wake & FAR & Degr./Abst. \\
+\midrule
+A0B0C0D0 & scalar & 3.20 & 1 & ON & 1.272 & 0.916 & 1.000 & 2.587 & 0.404 & 0.955 & 0.933 & 0.102 & 1.00 / 1.00 \\
+A0B0C0D1 & scalar & 3.20 & 1 & OFF & 1.272 & 0.916 & 1.000 & 2.587 & 0.404 & 0.955 & 0.933 & 0.102 & 0.76 / 0.00 \\
+A0B0C1D0 & scalar & 3.20 & 2 & ON & 1.272 & 0.916 & 1.000 & 2.587 & 0.404 & 0.955 & 0.933 & 0.102 & 1.00 / 1.00 \\
+A0B0C1D1 & scalar & 3.20 & 2 & OFF & 1.272 & 0.916 & 1.000 & 2.587 & 0.404 & 0.955 & 0.933 & 0.102 & 0.50 / 0.00 \\
+A0B1C0D0 & scalar & 12.38 & 1 & ON & 1.533 & 0.840 & 0.996 & 1.816 & 0.622 & 1.017 & 0.890 & 0.013 & 1.00 / 1.00 \\
+A0B1C0D1 & scalar & 12.38 & 1 & OFF & 1.533 & 0.840 & 0.996 & 1.816 & 0.622 & 1.017 & 0.890 & 0.013 & 0.19 / 0.00 \\
+A0B1C1D0 & scalar & 12.38 & 2 & ON & 1.533 & 0.840 & 0.996 & 1.816 & 0.622 & 1.017 & 0.890 & 0.013 & 1.00 / 1.00 \\
+A0B1C1D1 & scalar & 12.38 & 2 & OFF & 1.533 & 0.840 & 0.996 & 1.816 & 0.622 & 1.017 & 0.890 & 0.013 & 0.01 / 0.00 \\
+A1B0C0D0 & regional & 3.20 & 1 & ON & 1.272 & \textbf{0.955} & 0.990 & 2.709 & \textbf{0.262} & 0.955 & \textbf{0.963} & 0.102 & 1.00 / 1.00 \\
+A1B0C0D1 & regional & 3.20 & 1 & OFF & 1.272 & \textbf{0.955} & 0.990 & 2.709 & \textbf{0.262} & 0.955 & \textbf{0.963} & 0.102 & 0.76 / 0.00 \\
+A1B0C1D0 & regional & 3.20 & 2 & ON & 1.272 & \textbf{0.955} & 0.990 & 2.709 & \textbf{0.262} & 0.955 & \textbf{0.963} & 0.102 & 1.00 / 1.00 \\
+A1B0C1D1 & regional & 3.20 & 2 & OFF & 1.272 & \textbf{0.955} & 0.990 & 2.709 & \textbf{0.262} & 0.955 & \textbf{0.963} & 0.102 & 0.50 / 0.00 \\
+A1B1C0D0 & regional & 12.38 & 1 & ON & 1.533 & 0.899 & 0.970 & 1.826 & 0.512 & 1.017 & 0.941 & 0.013 & 1.00 / 1.00 \\
+A1B1C0D1 & regional & 12.38 & 1 & OFF & 1.533 & 0.899 & 0.970 & 1.826 & 0.512 & 1.017 & 0.941 & 0.013 & 0.19 / 0.00 \\
+A1B1C1D0 & regional & 12.38 & 2 & ON & 1.533 & 0.899 & 0.970 & 1.826 & 0.512 & 1.017 & 0.941 & 0.013 & 1.00 / 1.00 \\
+A1B1C1D1 & regional & 12.38 & 2 & OFF & 1.533 & 0.899 & 0.970 & 1.826 & 0.512 & 1.017 & 0.941 & 0.013 & 0.01 / 0.00 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Region Misclassification, Extrapolation Shift, and Threshold Sensitivity}
+Figure~\ref{fig:reguq} diagnoses the remaining wake deficit under \texttt{A1B1}. Across seven LODO directions, predicted-speed stratification achieves $89.3\%$ wake recall ($7.7\%$ misclassified as shear, $3.0\%$ as freestream), $84.2\%$ shear recall, and $66.8\%$ freestream recall ($33.2\%$ conservatively assigned to shear). Substituting diagnostic oracle (\texttt{true\_spd}) labels lifts mean wake coverage from $0.899$ to $0.923$ ($\sim 2.4$~pp misclassification effect), leaving $\sim 2.7$~pp attributable to out-of-angle extrapolation shift—concentrated at boundary angles $0^\circ$ ($0.789$ pred / $0.819$ oracle) and $90^\circ$ ($0.845$ pred / $0.905$ oracle).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_regional_uq.pdf}
+\caption{(a) Regional empirical 95\% coverage under the headline four-orbit hold-out (no mirror twins). (b) Predicted- versus true-speed region assignment confusion matrix (7 LODO directions). (c) Per-direction wake coverage comparing deployable predicted-speed stratification against the diagnostic oracle upper bound.}
+\label{fig:reguq}
+\end{figure}
+
+Figure~\ref{fig:fault} presents the 11-point exploratory \emph{test-side} $\tau_z$ sensitivity sweep ($\tau_z \in [2.0, 18.0]$; Table~\ref{tab:faults} excerpts key operating points). Raising $\tau_z$ from $3.20$ to $12.38$ lowers \texttt{stuck\_last\_cal60} TPR from $93\%$ to $0\%$, because stale readings drawn from the exact calibration direction ($60^\circ$) fall inside the $60^\circ$-calibrated spatial threshold by construction. By contrast, a diagnostic temporal zero-variance guard ($\|\mathbf{u}_t - \mathbf{u}_{t-1}\|_2 < 10^{-6}~\mathrm{m\,s^{-1}}$) flags \texttt{stuck\_last\_cal60} at $100\%$ TPR and $0\%$ healthy FAR under the stated assumption of a consecutive-timestep, uncorrupted frozen sensor stream. An exploratory empirical trade-off region appears at $\tau_z \in [5,6]$ ($4.5$--$5.8\%$ sensor FAR, $16$--$21\%$ downgrade rate at $m_{\mathrm{flag}}=2$, $1.266$--$1.290~\mathrm{m\,s^{-1}}$ RMSE, $96$--$100\%$ TPR on spike/drift/bias); because this region was inspected on test-side curves, it is \emph{not} universally optimal and is \emph{not} adopted as a runtime default.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_fault_interaction.pdf}
+\caption{Exploratory test-side $\tau_z$ sensitivity sweep (\texttt{CFD\_RANS\_UNCONVERGED}): (a) fault-free sensor FAR and system downgrade rates, (b) seven-fault TPR (2 faulty sensors / 16, 50 trials each), and (c) global and wake LODO RMSE. Shaded band marks the exploratory $\tau_z \in [5,6]$ trade-off region (not used as runtime default).}
+\label{fig:fault}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Selected operating points from the exploratory test-side $\tau_z$ sweep (50 trials/type, 2 faulty sensors of 16; $\theta_{\mathrm{test}}=45^\circ$, $\theta_{\mathrm{cal}}=60^\circ$). \texttt{dropout} TPR is $1.00$ throughout.}
+\label{tab:faults}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{rrrrrrrrrrrr}
+\toprule
+$\tau_z$ & LODO RMSE & FAR & Degr. ($m{=}2$) & \texttt{stuck\_zero} & \texttt{stuck\_cal60} & \texttt{stuck\_pert4} & \texttt{spike} & \texttt{drift} & \texttt{bias} & \texttt{misplaced} \\
+\midrule
+3.20 (fixed) & 1.272 & 0.103 & 0.50 & 1.00 & 0.93 & 1.00 & 1.00 & 1.00 & 0.99 & 0.65 \\
+5.00 (expl.) & 1.266 & 0.058 & 0.21 & 0.98 & 0.85 & 1.00 & 1.00 & 0.99 & 0.97 & 0.53 \\
+6.00 (expl.) & 1.290 & 0.045 & 0.16 & 0.98 & 0.80 & 0.99 & 0.99 & 0.98 & 0.96 & 0.45 \\
+12.38 (cal) & 1.490 & 0.010 & 0.00 & 0.89 & \textbf{0.00} & 0.97 & 0.97 & 0.90 & 0.92 & 0.20 \\
+18.00 & 1.495 & 0.001 & 0.00 & 0.84 & 0.00 & 0.04 & 0.04 & 0.02 & 0.02 & 0.12 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+Three wind-engineering implications emerge from these decoupled experiments. First, \emph{regional uncertainty calibration and fault-screening thresholds solve distinct, partially opposing problems}: regional scaling reallocates width away from over-covered freestream zones into separated wakes without degrading velocity estimates or raising false alarms, whereas loosening $\tau_z$ suppresses false alarms only by tolerating larger model--sensor discrepancies that harm RMSE, wake coverage, and fault sensitivity. Evaluating both jointly under a confounded ablation hid that mechanism. Second, \emph{mirror-symmetry awareness is mandatory on canonical building benchmarks}: failing to group symmetric wind angles inflates apparent POD generalization over simpler spatial interpolators such as IDW and GP. Third, \emph{single-timestep spatial screening faces an identifiability boundary}: stale readings drawn from adjacent wind regimes remain invisible to spatial innovation gates, requiring complementary temporal persistence checks whenever sequential sensor streams are available.
+
+Key unresolved limitations bound the scope of these findings:
+\begin{enumerate}
+  \item \textbf{No experimental validation:} Raw AIJ Case~A~\cite{Meng1998} or CEDVAL wind-tunnel measurements have not yet been ingested; current OpenFOAM outputs represent verified solver behaviour, not validated urban flow accuracy.
+  \item \textbf{Solver convergence and grid sensitivity:} All 12 archived cases carry the \texttt{CFD\_RANS\_UNCONVERGED} label under the strict residual-plus-probe-drift criterion (oblique $p$ residuals $0.024$--$0.030$ at $T=450$), wall $y^+$ is high ($26\text{k}$--$47\text{k}$), $L_w$ is oscillatory, and $\min U_x$ retains $\mathrm{GCI}_{\mathrm{fine}} = 33.79\%$.
+  \item \textbf{Single idealized geometry and steady RANS:} Neither unsteady turbulence (IDDES/LES), gust fronts, nor multi-building geometries are included. Extension to realistic multi-building districts (e.g., OpenStreetMap-derived domains with explicit building-height uncertainty) remains future work outside this manuscript.
+  \item \textbf{Conformal exchangeability:} Repeated noisy draws of one calibration direction and spatially correlated voxels violate exchangeability~\cite{Barber2023,Gibbs2025}; formal finite-sample guarantees require many independent wind regimes and direction-level calibration units.
+  \item \textbf{Diagnostic scope of $\tau_z \in [5,6]$ and temporal guard:} Both analyses illustrate mechanisms and trade-offs rather than universally validated deployment parameters.
+\end{enumerate}
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+This study decoupled uncertainty calibration, spatial innovation screening, and downgrade rules inside a fault-aware gappy POD framework for sparse reconstruction around an isolated $1{:}1{:}2$ prism. Through an orthogonal $2^4 = 16$ factorial ablation, region-conditional scaling was shown to raise leeward-wake 95\% coverage by $+3.91$--$5.86$~pp and improve Gaussian NLL by $0.11$--$0.14$ with exactly zero velocity RMSE or false-alarm penalty, while innovation-threshold selection accounted for all RMSE increases, false-alarm reductions, and stale-sensor detection losses. Removing mirror-twin leakage via a four-orbit hold-out exposed that a two-orbit POD basis trails IDW and GP in raw RMSE ($2.31$ vs. $2.03$--$2.06~\mathrm{m\,s^{-1}}$) even while regional calibration improves wake reliability and tightens interval width. Eliminating the legacy inflation-based abstention rule fixed a $100\%$ fault-free \texttt{ABSTAIN} defect. Future work should prioritize ingesting wind-tunnel station measurements, obtaining deeper oblique RANS convergence and finer peak-wake meshes, expanding the independent wind-regime library (and testing multi-building districts), and evaluating direction-level non-exchangeable calibration methods before considering low-altitude operational applications.
+
+\section*{CRediT Authorship Contribution Statement}
+\textbf{Mohammed Bello Sani:} Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Writing -- original draft, Writing -- review \& editing, Visualization.
+
+\section*{Declaration of Competing Interest}
+The author declares that there are no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Data and Code Availability}
+Source code (\textsc{PHI-FLOW} \texttt{v0.5.0-prep}, MIT License) is available at \url{https://github.com/Sm-bello/PHI-FLOW}. A curated, manuscript-specific reproducibility artifact containing frozen experiment configurations, derived CSV/JSON outputs, and figure-generation scripts is staged for archival deposit on Zenodo (DOI: \texttt{TODO\_ZENODO\_VERSION\_DOI}; not yet published).
+
+\section*{Acknowledgements}
+\texttt{TODO\_ACKNOWLEDGEMENTS\_AND\_FUNDING} (none declared at staging).
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}
